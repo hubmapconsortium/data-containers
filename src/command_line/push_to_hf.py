@@ -24,7 +24,7 @@ from utils.dataframe_factories import (
     SeriesListDataFrameFactory,
 )
 from utils.anndata_zarr_tools import (
-    SafeZipFileSystem,
+    open_h5ad,
     open_zip_zarr_store
 )
 from datasets import Dataset
@@ -76,6 +76,7 @@ def read_dask(store: StorageType) -> AnnData:
 
 def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
     """Build AnnData objects for all filesets."""
+    auth_tok = os.environ["AUTH_TOK"]
     rslt = {}
     for file_set in [
         elt for elt in ds_json["schema:distribution"] if elt["@type"] == "cr:FileSet"
@@ -84,7 +85,8 @@ def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
         contained_in = file_set["schema:containedIn"]["@id"]
         if (
             encoding_format := file_set.get("schema:encodingFormat")
-        ) == "application/x-zarr":
+        ) in ["application/x-zarr", "application/x-h5ad"]:
+            # This is expected to be an AnnData representation"
             container = [
                 elt
                 for elt in ds_json["schema:distribution"]
@@ -92,16 +94,16 @@ def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
             ][0]
             content_url = container["schema:contentUrl"]
             includes_str = file_set.get("includes")
-            if content_url.endswith(".zip"):
+            if content_url.endswith("zarr.zip"):
                 assert (
                     includes_str == "*/*"
                 ), f"Unexpected FileSet 'includes' value {includes_str}"
                 store = zarr.open(
-                    open_zip_zarr_store(content_url, token=os.environ["AUTH_TOK"]),
+                    open_zip_zarr_store(content_url, token=auth_tok),
                     mode="r",
                 )
                 adata = read_dask(store)
-            else:
+            elif content_url.endswith("zarr"):
                 assert (
                     includes_str == "../**/*"
                 ), f"Unexpected FileSet 'includes' value {includes_str}"
@@ -111,10 +113,17 @@ def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
                     base_url,
                     mode="r",
                     storage_options={
-                        "headers": {"Authorization": f"Bearer {os.environ['AUTH_TOK']}"}
+                        "headers": {"Authorization": f"Bearer {auth_tok}"}
                     },
                 )
                 adata = read_dask(store)
+            elif content_url.endswith("h5ad"):
+                assert (
+                    includes_str == "*"
+                ), f"Unexpected FileSet 'includes' value {includes_str}"
+                adata = open_h5ad(content_url, auth_tok=auth_tok)
+            else:
+                raise RuntimeError(f"Unexpeced AnnData file type {content_url}")
             rslt[fs_id] = adata
             LOGGER.info(f"successfully accessed anndata from fileset {fs_id}")
         else:
@@ -288,6 +297,26 @@ def build_readme(ds_json: dict[str, Any], config_list: list[dict[str, Any]]) -> 
         return readme_fo.getvalue()
 
 
+def id_to_name_hint(id_str: str) -> str:
+    """
+    Return an identifying recordSet name component based on an id string.
+
+    Unfortunately the available dataset descriptive information does not
+    fully distinguish between multiple files of the same type in a dataset.
+    For example, multiple AnnData files may be present with filenames
+    containing strings like "secondary" and "scvelo" but no distinguishing
+    descriptions.  This routine is a hack specific to HuBMAP datasets to
+    help distinguish the RecordSets derived from these files.
+    """
+    for key in [
+        "secondary_analysis",
+        "scvelo_annotated"
+    ]:
+        if key in id_str:
+            return key
+    return ""
+
+
 def main() -> None:
     """Parse command line and carry out construction of the RO-Crate and Croissant files."""
     parser = argparse.ArgumentParser()
@@ -327,6 +356,7 @@ def main() -> None:
     for record_set in ds_json.get("recordSet", []):
         rs_name = record_set["schema:name"]
         rs_id = record_set["@id"]
+        name_hint = id_to_name_hint(rs_id)
         rs_transcribed = False
         rs_ds_count = 0
         for factory_type in FACTORY_TYPES:
@@ -335,8 +365,8 @@ def main() -> None:
                 for df in factory:
                     rs_transcribed = True
                     dataset = Dataset.from_pandas(df)
-                    count_str = f"- {int(rs_ds_count) + 1}" if rs_ds_count else ""
-                    config_name = f"{rs_name}{count_str}"
+                    count_str = f"{int(rs_ds_count) + 1}" if rs_ds_count else ""
+                    config_name = "-".join([elt for elt in [rs_name, name_hint, count_str] if elt])
                     config_list.append(
                         {
                             "config_name": config_name,
@@ -350,7 +380,9 @@ def main() -> None:
                             f"Dry run ; skipping push of {repo_id} {config_name}"
                         )
                     else:
-                        dataset.push_to_hub(repo_id=repo_id, config_name=config_name)
+                        LOGGER.info(f"Beginning {config_name} push_to_hub")
+                        dataset.push_to_hub(repo_id=repo_id, config_name=config_name,
+                                            max_shard_size="16MB")
                         LOGGER.info(
                             f"Pushed {repo_id} {config_name} to HuggingFace hub"
                         )

@@ -6,6 +6,7 @@ from pathlib import Path
 from pprint import pformat
 
 import mlcroissant as mlc
+import networkx as nx
 from .anndata_zarr_tools import anndata_zarr_detector
 from .api_calls import asset_url, entity_iri, fetch_entity_info
 from .edam_tables import EDAM_INFO
@@ -324,6 +325,14 @@ class CroissantWrapper:
         """Add a RecordSet."""
         self.record_sets.append(mlc.RecordSet(**rs_info))
 
+    @staticmethod
+    def metadata_to_dot(md: mlc.Metadata, fname: str) -> None:
+        ctx = mlc.Context()
+        md.ctx = ctx
+        structure_graph = mlc._src.structure_graph.graph.from_nodes_to_graph(md)
+        nx.drawing.nx_agraph.write_dot(structure_graph, fname)
+        LOGGER.info(f"wrote graph to {fname}")
+
     def write(self, croissant_filename: str):
         """Write the Croissant file."""
         entity = WrappedEntity(fetch_entity_info(self.name))
@@ -345,7 +354,9 @@ class CroissantWrapper:
             args["cite_as"] = _build_citation(entity, self.cite_as_doi)
         if self.keywords:
             args["keywords"] = self.keywords
-        croissant_meta = mlc.Metadata(**args).to_json()
+        croissant_ds = mlc.Metadata(**args)
+        # metadata_to_dot(croissant_ds, "/tmp/graph.dot")
+        croissant_meta = croissant_ds.to_json()
         croissant_meta["@context"].update(
             {
                 "hubmap": "https://hubmapconsortium.org/",

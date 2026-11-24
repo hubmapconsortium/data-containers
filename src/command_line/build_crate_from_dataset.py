@@ -525,7 +525,7 @@ def main() -> None:
     blk_idx = {}
     for file_blk in uuid_files:
         blk_idx[file_blk["path"]] = file_blk
-    LOGGER.info(f"blk_idx is:\n{pformat(blk_idx, depth=1)}")
+    LOGGER.debug(f"blk_idx is:\n{pformat(blk_idx, depth=1)}")
 
     # The dataset DOIs point to the Portal, which is basically a landing page, which is
     # forbidden as the direct link for a dataset under FAIR.  So we can't use the DOI

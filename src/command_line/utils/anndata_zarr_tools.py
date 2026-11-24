@@ -6,6 +6,7 @@ from pprint import pformat
 from typing import Any
 
 import mlcroissant as mlc
+import numpy as np
 import pandas as pd
 import zarr
 from anndata import AnnData, read_h5ad
@@ -76,15 +77,7 @@ def open_h5ad(url: str, auth_tok: str | None = None) -> AnnData:
         block_size=1024*1024,
         # asynchronous=True
     )
-    print(f"POINT 1 {url}")
     return read_h5ad(fs.open(url, mode="rb"))
-    # return read_h5ad(AsyncFileWrapper(f, asynchronous=True))
-    # with fsspec_open(url,
-    #                  mode="rb",
-    #                  target_protocol="https",
-    #                  headers={"Authorization": f"Bearer {auth_tok}"}
-    #                 ) as f:
-    #     return read_h5ad(AsyncFileSystemWrapper(f, asynchronous=True))
 
 
 def anndata_zarr_fs_func(fs_info: dict) -> dict:
@@ -171,43 +164,47 @@ def anndata_zarr_rs_func(rs_info: dict) -> list[dict]:
         "fields": field_list,
     }
 
-    # Guild the Record of fields representing the obs data
-    field_list = []
-    for col, dtype in obs_dtypes.items():
-        if cr_dtype := PANDAS_TO_CROISSANT_TYPES.get(str(dtype)):
-            field_list.append(
-                {
-                    "id": safe_id(id_base, f"/cells/{col}"),
-                    "name": col,
-                    "data_types": [cr_dtype],
-                    "source": mlc.Source(
-                        file_set=id_base,
-                        extract=mlc.Extract(json_path=f"$.obs.'{col}'"),
-                    ),
-                }
-            )
-        else:
-            raise RuntimeError(
-                f"zarr obs column {col} type {dtype} cannot be mapped to croissant"
-            )
-    field_list.append(
-        {
-            "id": safe_id(id_base, "/cells/obs-rows"),
-            "name": "obs-rows",
-            "description": "observation matrix row IDs",
-            "data_types": [mlc.DataType.TEXT],
-            "references": mlc.Source(field=row_field.id),
-        },
-    )
-    field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
-    obs_rs = {
-        "id": safe_id(id_base, "/cells-obs"),
-        "name": "cells-obs",
-        "description": "individual cells obs data",
-        "fields": field_list,
-    }
+    # Build the Record of fields representing the obs data, if any
+    if len(obs_dtypes):
+        field_list = []
+        for col, dtype in obs_dtypes.items():
+            if cr_dtype := PANDAS_TO_CROISSANT_TYPES.get(str(dtype)):
+                field_list.append(
+                    {
+                        "id": safe_id(id_base, f"/cells/{col}"),
+                        "name": col,
+                        "data_types": [cr_dtype],
+                        "source": mlc.Source(
+                            file_set=id_base,
+                            extract=mlc.Extract(json_path=f"$.obs.'{col}'"),
+                        ),
+                    }
+                )
+            else:
+                raise RuntimeError(
+                    f"zarr obs column {col} type {dtype} cannot be mapped to croissant"
+                )
+        field_list.append(
+            {
+                "id": safe_id(id_base, "/cells/obs-rows"),
+                "name": "obs-rows",
+                "description": "observation matrix row IDs",
+                "data_types": [mlc.DataType.TEXT],
+                "references": mlc.Source(field=row_field.id),
+            },
+        )
+        field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
+        obs_rs = {
+            "id": safe_id(id_base, "/cells-obs"),
+            "name": "cells-obs",
+            "description": "individual cells obs data",
+            "fields": field_list,
+        }
+    else:
+        obs_rs = None
 
-    rslt = [row_index_rs, col_index_rs, X_rs, obs_rs]
+    rslt = list(elt for elt in [row_index_rs, col_index_rs, X_rs, obs_rs]
+                if elt is not None)
     LOGGER.info(f"_anndata_zarr_rs_func returning:\n{pformat(rslt)}")
     return rslt
 
@@ -230,6 +227,7 @@ def test_element_not_empty(key: str, elem: Any) -> None:
         LOGGER.error(
             f"The AnnData Zarr element {key} is unexpectedly" f" of type {type(elem)}"
         )
+        print(elem)
 
 
 def anndata_zarr_detector(ds_uuid: str, rel_path: str) -> dict | None:
@@ -293,14 +291,20 @@ def anndata_zarr_detector(ds_uuid: str, rel_path: str) -> dict | None:
             adata = open_h5ad(zarr_url, auth_tok=auth_tok)
             print("Opened adata")
             zarr_obs_elem = adata.obs
+            print(f"ZARR OBS ELEM: {type(zarr_obs_elem)} {zarr_obs_elem.dtypes} {zarr_obs_elem.shape}")
+            print(zarr_obs_elem)
             zarr_var_elem = adata.var
+            print(f"ZARR VAR ELEM: {type(zarr_var_elem)} {zarr_var_elem.dtypes} {zarr_var_elem.shape}")
+            print(zarr_var_elem)
+            print(f"X ELEM: {type(adata.X)} {adata.X.shape}")
             include_str = "*"
             # We have no examples of the following, but they may be info we
             # ultimately want to capture
-            for elt in ["X", "obs", "var", "varm", "varp", "obsm", "obsp", "uns"]:
+            for elt in ["varm", "varp", "obsm", "obsp", "uns"]:
                 if hasattr(adata, elt):
                     print(f"found {elt} in adata")
                     elem = getattr(adata, elt)
+                    print(f"TESTING {elt}: {elem}")
                     test_element_not_empty(elt, elem)
                 else:
                     print(f"{elt} is not in adata")
