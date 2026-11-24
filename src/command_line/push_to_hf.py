@@ -1,13 +1,14 @@
 #!/usr/bin/env python
 """Utilities for pushing data containers to Hugging Face."""
 from __future__ import annotations
-
 import argparse
 import io
 import json
 import logging
 import os
+from pathlib import Path
 from pprint import pformat
+from string import Template
 from typing import Any
 from zipfile import ZipFile
 
@@ -35,6 +36,8 @@ from jsonpath_ng import parse
 logging.basicConfig(
     level=logging.INFO,
 )
+
+README_TEMPLATE_FNAME = str(Path(__file__).parent / "readme_template.md")
 
 LOGGER = logging.getLogger(__name__)
 
@@ -271,14 +274,18 @@ def build_readme(ds_json: dict[str, Any], config_list: list[dict[str, Any]]) -> 
     LOGGER.debug(f"Metadata:\n{pformat(md_info)}")
 
     descr = ds_json["schema:description"].replace("[", r"\[").replace("]", r"\]")
+
+    readme_template = Path(README_TEMPLATE_FNAME).read_text()
+
     with io.StringIO() as readme_fo:
-        readme_fo.write("---\n")
-        yaml.dump(md_info, readme_fo)
-        readme_fo.write("---\n")
-        readme_fo.write(f"# {ds_json['schema:name']}\n")
-        readme_fo.write(descr)
-        readme_str = readme_fo.getvalue()
-    return readme_str
+        readme_fo.write(
+            Template(readme_template).safe_substitute({
+                "metadata": yaml.safe_dump(md_info),
+                "name": ds_json["schema:name"],
+                "description": descr
+            })
+        )
+        return readme_fo.getvalue()
 
 
 def main() -> None:
