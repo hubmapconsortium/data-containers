@@ -80,15 +80,15 @@ def open_h5ad(url: str, auth_tok: str | None = None) -> AnnData:
     return read_h5ad(fs.open(url, mode="rb"))
 
 
-def anndata_zarr_fs_func(fs_info: dict) -> dict:
-    """Generate a FileSet for anndata_zarr."""
+def anndata_fs_func(fs_info: dict) -> dict:
+    """Generate a FileSet for anndata."""
     rslt = {key: fs_info[key] for key in FILESET_KEYWORDS}
-    LOGGER.info(f"_anndata_zarr_fs_func returning:\n{pformat(rslt)}")
+    LOGGER.info(f"anndata_fs_func returning:\n{pformat(rslt)}")
     return rslt
 
 
-def anndata_zarr_rs_func(rs_info: dict) -> list[dict]:
-    """Generate a RecordSet for anndata_zarr."""
+def anndata_rs_func(rs_info: dict) -> list[dict]:
+    """Generate a RecordSet for anndata."""
     id_base = rs_info["id"]
     if id_base.endswith("/"):
         id_base = id_base[:-1]  # strip trailing slash
@@ -182,7 +182,7 @@ def anndata_zarr_rs_func(rs_info: dict) -> list[dict]:
                 )
             else:
                 raise RuntimeError(
-                    f"zarr obs column {col} type {dtype} cannot be mapped to croissant"
+                    f"obs column {col} type {dtype} cannot be mapped to croissant"
                 )
         field_list.append(
             {
@@ -205,33 +205,33 @@ def anndata_zarr_rs_func(rs_info: dict) -> list[dict]:
 
     rslt = list(elt for elt in [row_index_rs, col_index_rs, X_rs, obs_rs]
                 if elt is not None)
-    LOGGER.info(f"_anndata_zarr_rs_func returning:\n{pformat(rslt)}")
+    LOGGER.info(f"anndata_rs_func returning:\n{pformat(rslt)}")
     return rslt
 
 
 def test_element_not_empty(key: str, elem: Any) -> None:
-    """Raise a warning/error if a zarr element is unexpectedly not empty."""
+    """Raise a warning/error if an element is unexpectedly not empty."""
     if isinstance(elem, pd.DataFrame):
         if len(elem):
             LOGGER.warning(
-                f"AnnData Zarr element {key} (a Dataframe)"
+                f"AnnData element {key} (a Dataframe)"
                 " was detected but not translated"
             )
     elif isinstance(elem, dict):
         if elem:
             LOGGER.warning(
-                f"AnnData Zarr element {key} (a dict)"
+                f"AnnData element {key} (a dict)"
                 " was detected but not translated"
             )
     else:
         LOGGER.error(
-            f"The AnnData Zarr element {key} is unexpectedly" f" of type {type(elem)}"
+            f"The AnnData element {key} is unexpectedly" f" of type {type(elem)}"
         )
         print(elem)
 
 
-def anndata_zarr_detector(ds_uuid: str, rel_path: str) -> dict | None:
-    """If rel_path is an anndata_zarr root, return appropriate RecordSet info."""
+def anndata_detector(ds_uuid: str, rel_path: str) -> dict | None:
+    """If rel_path is an anndata root, return appropriate RecordSet info."""
     re_match_fs = ANNDATA_ZARR_RE.match(rel_path)
     re_match_zip = ANNDATA_ZARR_ZIP_RE.match(rel_path)
     re_match_h5ad = ANNDATA_H5AD_RE.match(rel_path)
@@ -240,31 +240,31 @@ def anndata_zarr_detector(ds_uuid: str, rel_path: str) -> dict | None:
         # Information which directly describes the FileSet and can
         # be used to derive the RecordSets
         anchor_id = rel_path_to_id(re_match_any.group(1))
-        zarr_url = asset_url(ds_uuid, anchor_id)
+        url = asset_url(ds_uuid, anchor_id)
         auth_tok = os.environ["AUTH_TOK"]
         if re_match_fs:
-            zarr_obs_store = zarr.open(
-                zarr_url,
+            obs_store = zarr.open(
+                url,
                 mode="r",
                 use_consolidated=False,
                 path="obs",
                 storage_options={"headers": {"Authorization": f"Bearer {auth_tok}"}},
             )
-            zarr_obs_elem = read_elem(zarr_obs_store)
-            zarr_var_store = zarr.open(
-                zarr_url,
+            obs_elem = read_elem(obs_store)
+            var_store = zarr.open(
+                url,
                 mode="r",
                 use_consolidated=False,
                 path="var",
                 storage_options={"headers": {"Authorization": f"Bearer {auth_tok}"}},
             )
-            zarr_var_elem = read_elem(zarr_var_store)
+            var_elem = read_elem(var_store)
             include_str = "../**/*"
             # We have no examples of the following, but they may be info we
             # ultimately want to capture
             for elt in ["varm", "varp", "obsm", "obsp", "uns"]:
                 store = zarr.open(
-                    zarr_url,
+                    url,
                     mode="r",
                     use_consolidated=False,
                     path=elt,
@@ -275,27 +275,25 @@ def anndata_zarr_detector(ds_uuid: str, rel_path: str) -> dict | None:
                 elem = read_elem(store)
                 test_element_not_empty(elt, elem)
         elif re_match_zip:
-            zarr_store = open_zip_zarr_store(zarr_url, token=auth_tok)
-            zarr_group = zarr.open_group(zarr_store, mode="r", use_consolidated=False)
-            zarr_obs_elem = read_elem(zarr_group["obs"])
-            zarr_var_elem = read_elem(zarr_group["var"])
+            store = open_zip_zarr_store(url, token=auth_tok)
+            group = zarr.open_group(store, mode="r", use_consolidated=False)
+            obs_elem = read_elem(group["obs"])
+            var_elem = read_elem(group["var"])
             include_str = "*/*"
             # We have no examples of the following, but they may be info we
             # ultimately want to capture
             for elt in ["varm", "varp", "obsm", "obsp", "uns"]:
-                if elt in zarr_group:
-                    elem = read_elem(zarr_group[elt])
+                if elt in group:
+                    elem = read_elem(group[elt])
                     test_element_not_empty(elt, elem)
         elif re_match_h5ad:
-            print(f"HERE {anchor_id} {zarr_url}")
-            adata = open_h5ad(zarr_url, auth_tok=auth_tok)
-            print("Opened adata")
-            zarr_obs_elem = adata.obs
-            print(f"ZARR OBS ELEM: {type(zarr_obs_elem)} {zarr_obs_elem.dtypes} {zarr_obs_elem.shape}")
-            print(zarr_obs_elem)
-            zarr_var_elem = adata.var
-            print(f"ZARR VAR ELEM: {type(zarr_var_elem)} {zarr_var_elem.dtypes} {zarr_var_elem.shape}")
-            print(zarr_var_elem)
+            adata = open_h5ad(url, auth_tok=auth_tok)
+            obs_elem = adata.obs
+            print(f"OBS ELEM: {type(obs_elem)} {obs_elem.dtypes} {obs_elem.shape}")
+            print(obs_elem)
+            var_elem = adata.var
+            print(f"VAR ELEM: {type(var_elem)} {var_elem.dtypes} {var_elem.shape}")
+            print(var_elem)
             print(f"X ELEM: {type(adata.X)} {adata.X.shape}")
             include_str = "*"
             # We have no examples of the following, but they may be info we
@@ -309,21 +307,21 @@ def anndata_zarr_detector(ds_uuid: str, rel_path: str) -> dict | None:
                 else:
                     print(f"{elt} is not in adata")
         else:
-            raise RuntimeError("Internal Error opening remote zarr")
+            raise RuntimeError("Internal Error opening remote anndata")
 
-        obs_dtypes = zarr_obs_elem.dtypes
-        var_index = zarr_var_elem.index
+        obs_dtypes = obs_elem.dtypes
+        var_index = var_elem.index
         return {
-            "id": safe_id(f"anndata-zarr-dir-{anchor_id}"),
-            "name": f"anndata_zarr_directory-{anchor_id}",
+            "id": safe_id(f"anndata-dir-{anchor_id}"),
+            "name": f"anndata_directory-{anchor_id}",
             "contained_in": [rel_path_to_id(rel_path)],
             "includes": include_str,
             "encoding_formats": ["application/x-zarr"],
-            "fileset_func": anndata_zarr_fs_func,
-            "recordset_func": anndata_zarr_rs_func,
+            "fileset_func": anndata_fs_func,
+            "recordset_func": anndata_rs_func,
             "obs_dtypes": obs_dtypes,
             "var_index": var_index,
-            "X_shape": (zarr_obs_elem.shape[0], zarr_var_elem.shape[0]),
+            "X_shape": (obs_elem.shape[0], var_elem.shape[0]),
         }
     else:
         return None

@@ -23,7 +23,7 @@ from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
 )
-from utils.anndata_zarr_tools import (
+from utils.anndata_tools import (
     open_h5ad,
     open_zip_zarr_store
 )

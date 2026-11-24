@@ -7,7 +7,7 @@ from pprint import pformat
 
 import mlcroissant as mlc
 import networkx as nx
-from .anndata_zarr_tools import anndata_zarr_detector
+from .anndata_tools import anndata_detector
 from .api_calls import asset_url, entity_iri, fetch_entity_info
 from .edam_tables import EDAM_INFO
 from .extractors import WrappedEntity
@@ -21,7 +21,7 @@ LOGGER = logging.getLogger(__name__)
 
 def detect_recordset_root(ds_uuid: str, rel_path: str) -> dict | None:
     """If rel_path is a fileset root, return appropriate RecordSet info."""
-    if rslt := anndata_zarr_detector(ds_uuid, rel_path):
+    if rslt := anndata_detector(ds_uuid, rel_path):
         return rslt
     return None
 
