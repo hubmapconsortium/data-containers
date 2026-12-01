@@ -1,37 +1,29 @@
 #!/usr/bin/env python
 """Utilities for pushing data containers to Hugging Face."""
 from __future__ import annotations
+
 import argparse
 import io
 import json
 import logging
-import os
 from pathlib import Path
 from pprint import pformat
 from string import Template
 from typing import Any
 from zipfile import ZipFile
 
-import dask.array as da
 import mlcroissant as mlc
+import pandas as pd
 import yaml
-import zarr
 from anndata import AnnData
-from anndata.experimental import StorageType, read_dispatched
-from anndata.io import read_elem
+from datasets import Dataset
+from huggingface_hub import HfApi
+from jsonpath_ng import parse
+from utils.anndata_tools import ANNDATA_ENCODINGS, open_anndata
 from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
 )
-from utils.anndata_tools import (
-    open_h5ad,
-    open_zip_zarr_store
-)
-from datasets import Dataset
-from fsspec.implementations.asyn_wrapper import AsyncFileSystemWrapper
-from fsspec.implementations.zip import ZipFileSystem
-from huggingface_hub import HfApi
-from jsonpath_ng import parse
 
 logging.basicConfig(
     level=logging.INFO,
@@ -40,6 +32,11 @@ logging.basicConfig(
 README_TEMPLATE_FNAME = str(Path(__file__).parent / "readme_template.md")
 
 LOGGER = logging.getLogger(__name__)
+
+#
+# Test boundaries for choosing to not transcribe certain dataframes
+#
+ELIDE_MAX_COLS = 500
 
 #
 # These DataFrameFactory classes translate RecordSets to HF tables.
@@ -53,78 +50,22 @@ FACTORY_TYPES = [
 ]
 
 
-def read_dask(store: StorageType) -> AnnData:
-    """Produce an AnnData from a Zarr store with Dask."""
-
-    def callback(func, elem_name: str, elem, iospec):
-        if iospec.encoding_type in (
-            "dataframe",
-            "csr_matrix",
-            "csc_matrix",
-            "awkward-array",
-        ):
-            # Preventing recursing inside of these types
-            return read_elem(elem)
-        elif iospec.encoding_type == "array":
-            return da.from_zarr(elem)
-        else:
-            return func(elem)
-
-    adata = read_dispatched(store, callback=callback)
-    return adata
-
-
 def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
     """Build AnnData objects for all filesets."""
-    auth_tok = os.environ["AUTH_TOK"]
     rslt = {}
     for file_set in [
         elt for elt in ds_json["schema:distribution"] if elt["@type"] == "cr:FileSet"
     ]:
         fs_id = file_set["@id"]
         contained_in = file_set["schema:containedIn"]["@id"]
-        if (
-            encoding_format := file_set.get("schema:encodingFormat")
-        ) in ["application/x-zarr", "application/x-h5ad"]:
-            # This is expected to be an AnnData representation"
-            container = [
-                elt
-                for elt in ds_json["schema:distribution"]
-                if elt["@id"] == contained_in
-            ][0]
-            content_url = container["schema:contentUrl"]
-            includes_str = file_set.get("includes")
-            if content_url.endswith("zarr.zip"):
-                assert (
-                    includes_str == "*/*"
-                ), f"Unexpected FileSet 'includes' value {includes_str}"
-                store = zarr.open(
-                    open_zip_zarr_store(content_url, token=auth_tok),
-                    mode="r",
-                )
-                adata = read_dask(store)
-            elif content_url.endswith("zarr"):
-                assert (
-                    includes_str == "../**/*"
-                ), f"Unexpected FileSet 'includes' value {includes_str}"
-                offset = content_url.rfind("/")
-                base_url = content_url[:offset]
-                store = zarr.open(
-                    base_url,
-                    mode="r",
-                    storage_options={
-                        "headers": {"Authorization": f"Bearer {auth_tok}"}
-                    },
-                )
-                adata = read_dask(store)
-            elif content_url.endswith("h5ad"):
-                assert (
-                    includes_str == "*"
-                ), f"Unexpected FileSet 'includes' value {includes_str}"
-                adata = open_h5ad(content_url, auth_tok=auth_tok)
-            else:
-                raise RuntimeError(f"Unexpeced AnnData file type {content_url}")
-            rslt[fs_id] = adata
+        encoding_format = file_set.get("schema:encodingFormat")
+        container = [
+            elt for elt in ds_json["schema:distribution"] if elt["@id"] == contained_in
+        ][0]
+        content_url = container["schema:contentUrl"]
+        includes_str = file_set.get("includes")
+        if encoding_format in ANNDATA_ENCODINGS:
+            rslt[fs_id] = open_anndata(content_url, includes_str)
             LOGGER.info(f"successfully accessed anndata from fileset {fs_id}")
         else:
             LOGGER.error(
@@ -177,6 +118,10 @@ def read_croissant_json(target_crate: str) -> dict[str, Any]:
                 raise RuntimeError(
                     f"Zip file {target_crate} does not contain croissant.json"
                 )
+    else:
+        err_str = f"{target_crate} is not JSON or a zip"
+        LOGGER.error(err_str)
+        raise RuntimeError(err_str)
     return ds.metadata.to_json()
 
 
@@ -288,11 +233,13 @@ def build_readme(ds_json: dict[str, Any], config_list: list[dict[str, Any]]) -> 
 
     with io.StringIO() as readme_fo:
         readme_fo.write(
-            Template(readme_template).safe_substitute({
-                "metadata": yaml.safe_dump(md_info),
-                "name": ds_json["schema:name"],
-                "description": descr
-            })
+            Template(readme_template).safe_substitute(
+                {
+                    "metadata": yaml.safe_dump(md_info),
+                    "name": ds_json["schema:name"],
+                    "description": descr,
+                }
+            )
         )
         return readme_fo.getvalue()
 
@@ -308,13 +255,22 @@ def id_to_name_hint(id_str: str) -> str:
     descriptions.  This routine is a hack specific to HuBMAP datasets to
     help distinguish the RecordSets derived from these files.
     """
-    for key in [
-        "secondary_analysis",
-        "scvelo_annotated"
-    ]:
+    for key in ["secondary_analysis", "scvelo_annotated"]:
         if key in id_str:
             return key
     return ""
+
+
+def elision_test(df: pd.DataFrame, config_name: str) -> bool:
+    """Test if this DataFrame should be dropped from transcription."""
+    nrows, ncols = df.shape
+
+    # Some dataframes are just too wide for HF.  For example, we can't
+    # work with a dataset that has a column for every RNA sequence.
+    if ncols > ELIDE_MAX_COLS:
+        LOGGER.info(f"DataFrame for {config_name} has too many columns")
+        return True
+    return False
 
 
 def main() -> None:
@@ -341,7 +297,9 @@ def main() -> None:
         LOGGER.setLevel(logging.DEBUG)
         logging.getLogger("requests").setLevel(logging.DEBUG)
         logging.getLogger("urllib3").setLevel(logging.DEBUG)
-        # logging.getLogger("datafame_factories").setLevel(logging.DEBUG)
+        logging.getLogger("utils.datafame_factories").setLevel(logging.DEBUG)
+        logging.getLogger("utils.anndata_tools").setLevel(logging.DEBUG)
+        logging.getLogger("utils.croissant_wrapper").setLevel(logging.DEBUG)
 
     ds_json = read_croissant_json(target_crate)
 
@@ -363,10 +321,15 @@ def main() -> None:
             factory = factory_type(record_set["field"], all_field_values_d)
             if factory.test():
                 for df in factory:
+                    count_str = f"{int(rs_ds_count) + 1}" if rs_ds_count else ""
+                    config_name = "-".join(
+                        [elt for elt in [rs_name, name_hint, count_str] if elt]
+                    )
+                    if elision_test(df, config_name):
+                        LOGGER.info(f"RecordSet {config_name} was elided")
+                        continue
                     rs_transcribed = True
                     dataset = Dataset.from_pandas(df)
-                    count_str = f"{int(rs_ds_count) + 1}" if rs_ds_count else ""
-                    config_name = "-".join([elt for elt in [rs_name, name_hint, count_str] if elt])
                     config_list.append(
                         {
                             "config_name": config_name,
@@ -381,8 +344,11 @@ def main() -> None:
                         )
                     else:
                         LOGGER.info(f"Beginning {config_name} push_to_hub")
-                        dataset.push_to_hub(repo_id=repo_id, config_name=config_name,
-                                            max_shard_size="16MB")
+                        dataset.push_to_hub(
+                            repo_id=repo_id,
+                            config_name=config_name,
+                            max_shard_size="16MB",
+                        )
                         LOGGER.info(
                             f"Pushed {repo_id} {config_name} to HuggingFace hub"
                         )

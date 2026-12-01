@@ -5,20 +5,23 @@ import re
 from pprint import pformat
 from typing import Any
 
+import dask.array as da
 import mlcroissant as mlc
-import numpy as np
 import pandas as pd
 import zarr
 from anndata import AnnData, read_h5ad
+from anndata.experimental import StorageType, read_dispatched
 from anndata.io import read_elem
-from .api_calls import asset_url
-from fsspec import open as fsspec_open
 from fsspec.implementations.asyn_wrapper import AsyncFileSystemWrapper
-from fsspec.implementations.zip import ZipFileSystem
 from fsspec.implementations.http import HTTPFileSystem
+from fsspec.implementations.zip import ZipFileSystem
+
+from .api_calls import asset_url
 from .utils import FILESET_KEYWORDS, rel_path_to_id, safe_id
 
 LOGGER = logging.getLogger(__name__)
+
+ANNDATA_ENCODINGS = ["application/x-zarr", "application/x-h5ad"]
 
 ANNDATA_ZARR_RE = re.compile(r"(anndata-zarr/.*anndata.zarr)(/.zgroup)")
 ANNDATA_ZARR_ZIP_RE = re.compile(r"(anndata-zarr/.*anndata.zarr.zip)")
@@ -70,11 +73,33 @@ def open_zip_zarr_store(url, token=None):
     return store
 
 
+def read_dask(store: StorageType) -> AnnData:
+    """Produce an AnnData from a Zarr store with Dask."""
+
+    def callback(func, elem_name: str, elem, iospec):
+        if iospec.encoding_type in (
+            "dataframe",
+            "csr_matrix",
+            "csc_matrix",
+            "awkward-array",
+        ):
+            # Preventing recursing inside of these types
+            return read_elem(elem)
+        elif iospec.encoding_type == "array":
+            return da.from_zarr(elem)
+        else:
+            return func(elem)
+
+    adata = read_dispatched(store, callback=callback)
+    return adata
+
+
 def open_h5ad(url: str, auth_tok: str | None = None) -> AnnData:
+    """Open an AnnData resource stored as an H5AD file."""
     headers = {"Authorization": f"Bearer {auth_tok}"} if auth_tok else {}
     fs = HTTPFileSystem(
         headers=headers,
-        block_size=1024*1024,
+        block_size=1024 * 1024,
         # asynchronous=True
     )
     return read_h5ad(fs.open(url, mode="rb"))
@@ -93,6 +118,7 @@ def anndata_rs_func(rs_info: dict) -> list[dict]:
     if id_base.endswith("/"):
         id_base = id_base[:-1]  # strip trailing slash
     obs_dtypes = rs_info.get("obs_dtypes", {})
+    var_dtypes = rs_info.get("var_dtypes", {})
     X_shape = rs_info.get("X_shape", (-1, -1))
 
     # Build the row index RecordSet
@@ -203,8 +229,50 @@ def anndata_rs_func(rs_info: dict) -> list[dict]:
     else:
         obs_rs = None
 
-    rslt = list(elt for elt in [row_index_rs, col_index_rs, X_rs, obs_rs]
-                if elt is not None)
+    # Build the Record of fields representing the var data, if any
+    if len(var_dtypes):
+        field_list = []
+        for col, dtype in var_dtypes.items():
+            if cr_dtype := PANDAS_TO_CROISSANT_TYPES.get(str(dtype)):
+                field_list.append(
+                    {
+                        "id": safe_id(id_base, f"/attributes/{col}"),
+                        "name": col,
+                        "data_types": [cr_dtype],
+                        "source": mlc.Source(
+                            file_set=id_base,
+                            extract=mlc.Extract(json_path=f"$.var.'{col}'"),
+                        ),
+                    }
+                )
+            else:
+                raise RuntimeError(
+                    f"var column {col} type {dtype} cannot be mapped to croissant"
+                )
+        field_list.append(
+            {
+                "id": safe_id(id_base, "/cells/var-rows"),
+                "name": "var-rows",
+                "description": "attribute matrix rows",
+                "data_types": [mlc.DataType.TEXT],
+                "references": mlc.Source(field=col_field.id),
+            },
+        )
+        field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
+        var_rs = {
+            "id": safe_id(id_base, "/cells-var"),
+            "name": "cells-var",
+            "description": "individual cells var data",
+            "fields": field_list,
+        }
+    else:
+        var_rs = None
+
+    rslt = list(
+        elt
+        for elt in [row_index_rs, col_index_rs, X_rs, obs_rs, var_rs]
+        if elt is not None
+    )
     LOGGER.info(f"anndata_rs_func returning:\n{pformat(rslt)}")
     return rslt
 
@@ -220,14 +288,14 @@ def test_element_not_empty(key: str, elem: Any) -> None:
     elif isinstance(elem, dict):
         if elem:
             LOGGER.warning(
-                f"AnnData element {key} (a dict)"
-                " was detected but not translated"
+                f"AnnData element {key} (a dict)" " was detected but not translated"
             )
     else:
-        LOGGER.error(
-            f"The AnnData element {key} is unexpectedly" f" of type {type(elem)}"
-        )
-        print(elem)
+        if len(elem):
+            LOGGER.error(
+                f"The untranslated AnnData element {key} is unexpectedly"
+                f" of type {type(elem)}"
+            )
 
 
 def anndata_detector(ds_uuid: str, rel_path: str) -> dict | None:
@@ -243,6 +311,7 @@ def anndata_detector(ds_uuid: str, rel_path: str) -> dict | None:
         url = asset_url(ds_uuid, anchor_id)
         auth_tok = os.environ["AUTH_TOK"]
         if re_match_fs:
+            enc_format = "application/x-zarr"
             obs_store = zarr.open(
                 url,
                 mode="r",
@@ -275,6 +344,7 @@ def anndata_detector(ds_uuid: str, rel_path: str) -> dict | None:
                 elem = read_elem(store)
                 test_element_not_empty(elt, elem)
         elif re_match_zip:
+            enc_format = "application/x-zarr"
             store = open_zip_zarr_store(url, token=auth_tok)
             group = zarr.open_group(store, mode="r", use_consolidated=False)
             obs_elem = read_elem(group["obs"])
@@ -287,41 +357,71 @@ def anndata_detector(ds_uuid: str, rel_path: str) -> dict | None:
                     elem = read_elem(group[elt])
                     test_element_not_empty(elt, elem)
         elif re_match_h5ad:
+            enc_format = "application/x-h5ad"
             adata = open_h5ad(url, auth_tok=auth_tok)
             obs_elem = adata.obs
-            print(f"OBS ELEM: {type(obs_elem)} {obs_elem.dtypes} {obs_elem.shape}")
-            print(obs_elem)
             var_elem = adata.var
-            print(f"VAR ELEM: {type(var_elem)} {var_elem.dtypes} {var_elem.shape}")
-            print(var_elem)
-            print(f"X ELEM: {type(adata.X)} {adata.X.shape}")
             include_str = "*"
             # We have no examples of the following, but they may be info we
             # ultimately want to capture
             for elt in ["varm", "varp", "obsm", "obsp", "uns"]:
                 if hasattr(adata, elt):
-                    print(f"found {elt} in adata")
                     elem = getattr(adata, elt)
-                    print(f"TESTING {elt}: {elem}")
                     test_element_not_empty(elt, elem)
-                else:
-                    print(f"{elt} is not in adata")
         else:
             raise RuntimeError("Internal Error opening remote anndata")
 
         obs_dtypes = obs_elem.dtypes
+        obs_index = obs_elem.index
+        var_dtypes = var_elem.dtypes
         var_index = var_elem.index
         return {
             "id": safe_id(f"anndata-dir-{anchor_id}"),
             "name": f"anndata_directory-{anchor_id}",
             "contained_in": [rel_path_to_id(rel_path)],
             "includes": include_str,
-            "encoding_formats": ["application/x-zarr"],
+            "encoding_formats": [enc_format],
             "fileset_func": anndata_fs_func,
             "recordset_func": anndata_rs_func,
             "obs_dtypes": obs_dtypes,
+            "obs_index": obs_index,
+            "var_dtypes": var_dtypes,
             "var_index": var_index,
             "X_shape": (obs_elem.shape[0], var_elem.shape[0]),
         }
     else:
         return None
+
+
+def open_anndata(content_url: str, includes_str: str) -> AnnData:
+    """Open an AnnData store by URL."""
+    LOGGER.debug(f"Opening {content_url}")
+    auth_tok = os.environ["AUTH_TOK"]
+    if content_url.endswith("zarr.zip"):
+        assert (
+            includes_str == "*/*"
+        ), f"Unexpected FileSet 'includes' value {includes_str}"
+        store = zarr.open(
+            open_zip_zarr_store(content_url, token=auth_tok),
+            mode="r",
+        )
+        return read_dask(store)
+    elif content_url.endswith("zarr"):
+        assert (
+            includes_str == "../**/*"
+        ), f"Unexpected FileSet 'includes' value {includes_str}"
+        offset = content_url.rfind("/")
+        base_url = content_url[:offset]
+        store = zarr.open(
+            base_url,
+            mode="r",
+            storage_options={"headers": {"Authorization": f"Bearer {auth_tok}"}},
+        )
+        return read_dask(store)
+    elif content_url.endswith("h5ad"):
+        assert (
+            includes_str == "*"
+        ), f"Unexpected FileSet 'includes' value {includes_str}"
+        return open_h5ad(content_url, auth_tok=auth_tok)
+    else:
+        raise RuntimeError(f"Unexpeced AnnData file type {content_url}")

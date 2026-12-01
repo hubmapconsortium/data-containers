@@ -9,14 +9,6 @@ from pprint import pformat
 from tempfile import TemporaryDirectory
 from typing import List
 
-from utils.api_calls import (
-    HUBMAP_ORG_ENTITY,
-    asset_url,
-    fetch_entity_info,
-    fetch_uuid_files_info,
-)
-from utils.croissant_wrapper import CroissantWrapper, detect_recordset_root
-from utils.extractors import WrappedEntity
 from rocrate.model import (
     ComputerLanguage,
     ContextEntity,
@@ -25,6 +17,14 @@ from rocrate.model import (
     SoftwareApplication,
 )
 from rocrate.rocrate import ROCrate
+from utils.api_calls import (
+    HUBMAP_ORG_ENTITY,
+    asset_url,
+    fetch_entity_info,
+    fetch_uuid_files_info,
+)
+from utils.croissant_wrapper import CroissantWrapper, detect_recordset_root
+from utils.extractors import WrappedEntity
 
 logging.basicConfig(
     level=logging.INFO,

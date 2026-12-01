@@ -7,6 +7,7 @@ from pprint import pformat
 
 import mlcroissant as mlc
 import networkx as nx
+
 from .anndata_tools import anndata_detector
 from .api_calls import asset_url, entity_iri, fetch_entity_info
 from .edam_tables import EDAM_INFO
@@ -275,6 +276,7 @@ class CroissantWrapper:
 
     def add_file(self, ds_uuid: str, file_info: dict, file_blk: dict | None) -> None:
         """Define and describe a single file in the dataset."""
+        LOGGER.debug(f"file_info is:\n{pformat(file_info)}")
         args = {
             "id": rel_path_to_id(file_info["rel_path"]),
             "name": file_info["rel_path"],
@@ -283,7 +285,7 @@ class CroissantWrapper:
         }
 
         path_ext = Path(file_info["rel_path"]).suffix
-        LOGGER.info(f"EDAM lookup {file_info.get('edam_term')} <{path_ext}>")
+        LOGGER.debug(f"EDAM lookup {file_info.get('edam_term')} <{path_ext}>")
         if edam := file_info.get("edam_term"):
             if (edam, path_ext) in EDAM_INFO:
                 args["encoding_formats"] = [EDAM_INFO[(edam, path_ext)]["mime"]]
@@ -300,8 +302,7 @@ class CroissantWrapper:
             args["sha256"] = file_blk["sha256_checksum"]
         else:
             args["sha256"] = get_sha256_from_url(args["content_url"])
-        LOGGER.info(f"args for {file_info['rel_path']} info:\n{pformat(args)}")
-        LOGGER.info(f"file_info is:\n{pformat(file_info)}")
+        LOGGER.info(f"args for {file_info['rel_path']} FileObj:\n{pformat(args)}")
         self.file_objects.append(mlc.FileObject(**args))
 
     def add_recordset_from_root(self, rs_info: dict) -> None:
@@ -327,6 +328,7 @@ class CroissantWrapper:
 
     @staticmethod
     def metadata_to_dot(md: mlc.Metadata, fname: str) -> None:
+        """Write a dot file to disk representing the given Croissant metadata."""
         ctx = mlc.Context()
         md.ctx = ctx
         structure_graph = mlc._src.structure_graph.graph.from_nodes_to_graph(md)

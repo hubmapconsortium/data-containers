@@ -94,7 +94,7 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
         )
         # avoid the rare case where the matrix is much wider than it is long
         nrows, ncols = df.shape
-        if ncols >= 3*nrows:
+        if ncols >= 3 * nrows:
             yield df.transpose()
         else:
             yield df
@@ -136,7 +136,7 @@ class SeriesListDataFrameFactory(BaseDataFrameFactory):
         assert df.index.equals(index_field_value), "index does not match columns"
         # avoid the rare case where the matrix is much wider than it is long
         nrows, ncols = df.shape
-        if ncols >= 3*nrows:
+        if ncols >= 3 * nrows:
             yield df.transpose()
         else:
             yield df
