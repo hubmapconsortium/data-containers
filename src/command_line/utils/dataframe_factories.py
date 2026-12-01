@@ -87,11 +87,17 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
         assert (
             row_field_id and col_field_id
         ), f"The field {array_field_id} is missing an index"
-        yield pd.DataFrame(
+        df = pd.DataFrame(
             array_value,
             columns=self.field_value_dict[col_field_id],
             index=self.field_value_dict[row_field_id],
         )
+        # avoid the rare case where the matrix is much wider than it is long
+        nrows, ncols = df.shape
+        if ncols >= 3 * nrows:
+            yield df.transpose()
+        else:
+            yield df
 
 
 class SeriesListDataFrameFactory(BaseDataFrameFactory):
@@ -128,4 +134,9 @@ class SeriesListDataFrameFactory(BaseDataFrameFactory):
             col_names.append(fld["schema:name"])
         df = pd.concat(col_values, axis=1, keys=col_names)
         assert df.index.equals(index_field_value), "index does not match columns"
-        yield df
+        # avoid the rare case where the matrix is much wider than it is long
+        nrows, ncols = df.shape
+        if ncols >= 3 * nrows:
+            yield df.transpose()
+        else:
+            yield df

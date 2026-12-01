@@ -6,11 +6,13 @@ from pathlib import Path
 from pprint import pformat
 
 import mlcroissant as mlc
-from anndata_zarr_tools import anndata_zarr_detector
-from api_calls import asset_url, entity_iri, fetch_entity_info
-from edam_tables import EDAM_INFO
-from extractors import WrappedEntity
-from utils import (
+import networkx as nx
+
+from .anndata_tools import anndata_detector
+from .api_calls import asset_url, entity_iri, fetch_entity_info
+from .edam_tables import EDAM_INFO
+from .extractors import WrappedEntity
+from .utils import (
     get_sha256_from_url,
     rel_path_to_id,
 )
@@ -20,7 +22,7 @@ LOGGER = logging.getLogger(__name__)
 
 def detect_recordset_root(ds_uuid: str, rel_path: str) -> dict | None:
     """If rel_path is a fileset root, return appropriate RecordSet info."""
-    if rslt := anndata_zarr_detector(ds_uuid, rel_path):
+    if rslt := anndata_detector(ds_uuid, rel_path):
         return rslt
     return None
 
@@ -274,6 +276,7 @@ class CroissantWrapper:
 
     def add_file(self, ds_uuid: str, file_info: dict, file_blk: dict | None) -> None:
         """Define and describe a single file in the dataset."""
+        LOGGER.debug(f"file_info is:\n{pformat(file_info)}")
         args = {
             "id": rel_path_to_id(file_info["rel_path"]),
             "name": file_info["rel_path"],
@@ -282,7 +285,7 @@ class CroissantWrapper:
         }
 
         path_ext = Path(file_info["rel_path"]).suffix
-        LOGGER.info(f"EDAM lookup {file_info.get('edam_term')} <{path_ext}>")
+        LOGGER.debug(f"EDAM lookup {file_info.get('edam_term')} <{path_ext}>")
         if edam := file_info.get("edam_term"):
             if (edam, path_ext) in EDAM_INFO:
                 args["encoding_formats"] = [EDAM_INFO[(edam, path_ext)]["mime"]]
@@ -299,8 +302,7 @@ class CroissantWrapper:
             args["sha256"] = file_blk["sha256_checksum"]
         else:
             args["sha256"] = get_sha256_from_url(args["content_url"])
-        LOGGER.info(f"args for {file_info['rel_path']} info:\n{pformat(args)}")
-        LOGGER.info(f"file_info is:\n{pformat(file_info)}")
+        LOGGER.info(f"args for {file_info['rel_path']} FileObj:\n{pformat(args)}")
         self.file_objects.append(mlc.FileObject(**args))
 
     def add_recordset_from_root(self, rs_info: dict) -> None:
@@ -324,6 +326,15 @@ class CroissantWrapper:
         """Add a RecordSet."""
         self.record_sets.append(mlc.RecordSet(**rs_info))
 
+    @staticmethod
+    def metadata_to_dot(md: mlc.Metadata, fname: str) -> None:
+        """Write a dot file to disk representing the given Croissant metadata."""
+        ctx = mlc.Context()
+        md.ctx = ctx
+        structure_graph = mlc._src.structure_graph.graph.from_nodes_to_graph(md)
+        nx.drawing.nx_agraph.write_dot(structure_graph, fname)
+        LOGGER.info(f"wrote graph to {fname}")
+
     def write(self, croissant_filename: str):
         """Write the Croissant file."""
         entity = WrappedEntity(fetch_entity_info(self.name))
@@ -345,7 +356,9 @@ class CroissantWrapper:
             args["cite_as"] = _build_citation(entity, self.cite_as_doi)
         if self.keywords:
             args["keywords"] = self.keywords
-        croissant_meta = mlc.Metadata(**args).to_json()
+        croissant_ds = mlc.Metadata(**args)
+        # metadata_to_dot(croissant_ds, "/tmp/graph.dot")
+        croissant_meta = croissant_ds.to_json()
         croissant_meta["@context"].update(
             {
                 "hubmap": "https://hubmapconsortium.org/",
