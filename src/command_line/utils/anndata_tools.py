@@ -406,7 +406,7 @@ def open_anndata(content_url: str, includes_str: str) -> AnnData:
             mode="r",
         )
         return read_dask(store)
-    elif content_url.endswith("zarr"):
+    elif content_url.endswith("zarr/.zgroup"):
         assert (
             includes_str == "../**/*"
         ), f"Unexpected FileSet 'includes' value {includes_str}"
@@ -424,4 +424,4 @@ def open_anndata(content_url: str, includes_str: str) -> AnnData:
         ), f"Unexpected FileSet 'includes' value {includes_str}"
         return open_h5ad(content_url, auth_tok=auth_tok)
     else:
-        raise RuntimeError(f"Unexpeced AnnData file type {content_url}")
+        raise RuntimeError(f"Unexpected AnnData file type {content_url}")
