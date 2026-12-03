@@ -6,6 +6,7 @@ import argparse
 import io
 import json
 import logging
+import re
 from pathlib import Path
 from pprint import pformat
 from string import Template
@@ -29,6 +30,9 @@ logging.basicConfig(
     level=logging.INFO,
 )
 
+LOCAL_DATA_BASE_PATH = "/hive/hubmap/data/public"
+ASSET_LOCALIZER_REGEX = re.compile(r"(https://assets.hubmapconsortium.org/)(.*)")
+
 README_TEMPLATE_FNAME = str(Path(__file__).parent / "readme_template.md")
 
 LOGGER = logging.getLogger(__name__)
@@ -50,7 +54,23 @@ FACTORY_TYPES = [
 ]
 
 
-def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
+def maybe_localize(content_url: str) -> str:
+    """
+    If a local file exists matching this asset URL, replace it with a file url.
+    """
+    LOGGER.info(f"Attempting to localize {content_url}")
+    if match := ASSET_LOCALIZER_REGEX.match(content_url):
+        LOGGER.info(f"match! {match.group(2)}")
+        local_path = Path(LOCAL_DATA_BASE_PATH) / match.group(2)
+        if local_path.exists():
+            LOGGER.info("found it!")
+            return f"file://{local_path}"
+        else:
+            LOGGER.info(f"no path {local_path}")
+    return content_url
+
+
+def adata_from_filesets(ds_json: dict[str, Any], try_local: bool=False) -> dict[str, AnnData]:
     """Build AnnData objects for all filesets."""
     rslt = {}
     for file_set in [
@@ -63,6 +83,8 @@ def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
             elt for elt in ds_json["schema:distribution"] if elt["@id"] == contained_in
         ][0]
         content_url = container["schema:contentUrl"]
+        if try_local:
+            content_url = maybe_localize(content_url)
         includes_str = file_set.get("includes")
         if encoding_format in ANNDATA_ENCODINGS:
             rslt[fs_id] = open_anndata(content_url, includes_str)
@@ -288,10 +310,17 @@ def main() -> None:
         action="store_true",
         help="Build internal data structures but do not actually upload anything to HF",
     )
+    parser.add_argument(
+        "--try-local-files",
+        action="store_true",
+        help=("When opening assets, check to see if a local version exists"
+              f"in {LOCAL_DATA_BASE_PATH} before loading via http")
+    )
     args = parser.parse_args()
     target_crate = args.target_crate
     debug = args.debug
     dry_run = args.dry_run
+    try_local = args.try_local_files
 
     if debug:
         LOGGER.setLevel(logging.DEBUG)
@@ -306,7 +335,7 @@ def main() -> None:
     base_name = ds_json["schema:name"]
     repo_id = f"HuBMAP/{base_name}"
 
-    fileset_d = adata_from_filesets(ds_json)
+    fileset_d = adata_from_filesets(ds_json, try_local)
     all_fields_d = collect_fields(ds_json)
     all_field_values_d = collect_field_values(all_fields_d, fileset_d)
     resolve_references(all_fields_d, all_field_values_d)

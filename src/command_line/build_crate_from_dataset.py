@@ -73,6 +73,7 @@ DEFAULT_INGEST_PIPELINE_URL = "https://github.com/hubmapconsortium/ingest-pipeli
 #   TARGET_ID = "HBM953.LMWQ.235"  # CODEX [cytokit + sprm] with zipped Zarr
 #   TARGET_ID = "HBM989.FSPK.593"  # snRNAseq [salmon]
 #   TARGET_ID = "HBM546.GJNP.882"  # CODEX with category data (QA)
+#   TARGET_ID = "HBM445.DGWX.599"  # ATACseq [SNAPatac]
 ###############
 
 
