@@ -110,7 +110,7 @@ def open_h5ad(url: str, auth_tok: str | None = None) -> AnnData:
         )
         return read_h5ad(fs.open(url, mode="rb"))
     elif url.startswith("file://"):
-        return read_h5ad(url)
+        return read_h5ad(url[len("file://"):])
     else:
         raise RuntimeError("Unsupported URL type {url}")
 
