@@ -59,17 +59,22 @@ class SafeZipFileSystem(ZipFileSystem):
 
 
 def open_zip_zarr_store(url, token=None):
-    """Open a remote zipped zarr file via URL."""
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    fs = SafeZipFileSystem(
-        fo=url,
-        target_protocol="https",  # NOT remote_protocol/remote_options: silently ignored
-        target_options={"client_kwargs": {"headers": headers}},
-    )
-    # zarr 3's FsspecStore needs an async filesystem; ZipFileSystem is sync.
-    store = zarr.storage.FsspecStore(
-        AsyncFileSystemWrapper(fs, asynchronous=True), read_only=True
-    )
+    """Open a local or remote zipped zarr file via URL."""
+    if url.startswith(("http://", "https://")):
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        fs = SafeZipFileSystem(
+            fo=url,
+            target_protocol="https",  # NOT remote_protocol/remote_options: silently ignored
+            target_options={"client_kwargs": {"headers": headers}},
+        )
+        # zarr 3's FsspecStore needs an async filesystem; ZipFileSystem is sync.
+        store = zarr.storage.FsspecStore(
+            AsyncFileSystemWrapper(fs, asynchronous=True), read_only=True
+        )
+    elif url.startswith("file://"):
+        store = zarr.storage.LocalStore(url)
+    else:
+        raise RuntimeError("Unsupported URL type {url}")
     return store
 
 
