@@ -101,13 +101,18 @@ def read_dask(store: StorageType) -> AnnData:
 
 def open_h5ad(url: str, auth_tok: str | None = None) -> AnnData:
     """Open an AnnData resource stored as an H5AD file."""
-    headers = {"Authorization": f"Bearer {auth_tok}"} if auth_tok else {}
-    fs = HTTPFileSystem(
-        headers=headers,
-        block_size=1024 * 1024,
-        # asynchronous=True
-    )
-    return read_h5ad(fs.open(url, mode="rb"))
+    if url.startswith(("http://", "https://")):
+        headers = {"Authorization": f"Bearer {auth_tok}"} if auth_tok else {}
+        fs = HTTPFileSystem(
+            headers=headers,
+            block_size=1024 * 1024,
+            # asynchronous=True
+        )
+        return read_h5ad(fs.open(url, mode="rb"))
+    elif url.startswith("file://"):
+        return read_h5ad(url)
+    else:
+        raise RuntimeError("Unsupported URL type {url}")
 
 
 def anndata_fs_func(fs_info: dict) -> dict:
