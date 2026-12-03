@@ -72,7 +72,7 @@ def open_zip_zarr_store(url, token=None):
             AsyncFileSystemWrapper(fs, asynchronous=True), read_only=True
         )
     elif url.startswith("file://"):
-        store = zarr.storage.LocalStore(url[len("file://"):])
+        store = zarr.storage.ZipStore(url[len("file://"):])
     else:
         raise RuntimeError("Unsupported URL type {url}")
     return store
