@@ -92,6 +92,7 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
             columns=self.field_value_dict[col_field_id],
             index=self.field_value_dict[row_field_id],
         )
+        LOGGER.debug(f"{type(self).__name__} produced a {df.shape} DataFrame")
         # avoid the rare case where the matrix is much wider than it is long
         nrows, ncols = df.shape
         if ncols >= 3 * nrows:
@@ -134,6 +135,7 @@ class SeriesListDataFrameFactory(BaseDataFrameFactory):
             col_names.append(fld["schema:name"])
         df = pd.concat(col_values, axis=1, keys=col_names)
         assert df.index.equals(index_field_value), "index does not match columns"
+        LOGGER.debug(f"{type(self).__name__} produced a {df.shape} DataFrame")
         # avoid the rare case where the matrix is much wider than it is long
         nrows, ncols = df.shape
         if ncols >= 3 * nrows:

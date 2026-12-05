@@ -258,7 +258,8 @@ def id_to_name_hint(id_str: str) -> str:
     descriptions.  This routine is a hack specific to HuBMAP datasets to
     help distinguish the RecordSets derived from these files.
     """
-    for key in ["secondary_analysis", "scvelo_annotated"]:
+    for key in ["secondary_analysis", "scvelo_annotated",
+                "cell_by_gene", "cell_by_bin"]:
         if key in id_str:
             return key
     return ""
@@ -310,6 +311,7 @@ def main() -> None:
         logging.getLogger("utils.datafame_factories").setLevel(logging.DEBUG)
         logging.getLogger("utils.anndata_tools").setLevel(logging.DEBUG)
         logging.getLogger("utils.croissant_wrapper").setLevel(logging.DEBUG)
+        logging.getLogger("utils.dataframe_factories").setLevel(logging.DEBUG)
 
     ds_json = read_croissant_json(target_crate)
 
