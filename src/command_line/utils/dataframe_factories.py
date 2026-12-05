@@ -111,13 +111,12 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
                 columns=self.field_value_dict[col_field_id],
                 index=self.field_value_dict[row_field_id],
             )
+            # avoid the rare case where the matrix is much wider than it is long
+            nrows, ncols = df.shape
+            if ncols >= 3 * nrows:
+                df = df.transpose()
         LOGGER.debug(f"{type(self).__name__} produced a {df.shape} DataFrame")
-        # avoid the rare case where the matrix is much wider than it is long
-        nrows, ncols = df.shape
-        if ncols >= 3 * nrows:
-            yield df.transpose()
-        else:
-            yield df
+        yield df
 
 
 class SeriesListDataFrameFactory(BaseDataFrameFactory):
