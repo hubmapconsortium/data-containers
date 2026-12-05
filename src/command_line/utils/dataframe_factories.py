@@ -43,7 +43,14 @@ class BaseDataFrameFactory:
         for fld in self.field_list:
             fld_id = fld["@id"]
             fld_value = self.field_value_dict[fld_id]
-            fld_val_tp_cnts[type(fld_value)] += 1
+            target_type = type(fld_value)
+            for base_class in [
+                sp.sparse.spmatrix
+            ]:
+                if issubclass(target_type, base_class):
+                    target_type = base_class
+                    break
+            fld_val_tp_cnts[target_type] += 1
         return fld_val_tp_cnts
 
 
