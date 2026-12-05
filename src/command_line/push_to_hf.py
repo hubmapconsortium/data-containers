@@ -20,11 +20,11 @@ from datasets import Dataset
 from huggingface_hub import HfApi
 from jsonpath_ng import parse
 from utils.anndata_tools import ANNDATA_ENCODINGS, open_anndata
+from utils.api_calls import LOCAL_DATA_BASE_PATH, maybe_localize
 from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
 )
-from utils.api_calls import maybe_localize, LOCAL_DATA_BASE_PATH
 
 logging.basicConfig(
     level=logging.INFO,
@@ -51,7 +51,9 @@ FACTORY_TYPES = [
 ]
 
 
-def adata_from_filesets(ds_json: dict[str, Any], try_local: bool=False) -> dict[str, AnnData]:
+def adata_from_filesets(
+    ds_json: dict[str, Any], try_local: bool = False
+) -> dict[str, AnnData]:
     """Build AnnData objects for all filesets."""
     rslt = {}
     for file_set in [
@@ -258,8 +260,12 @@ def id_to_name_hint(id_str: str) -> str:
     descriptions.  This routine is a hack specific to HuBMAP datasets to
     help distinguish the RecordSets derived from these files.
     """
-    for key in ["secondary_analysis", "scvelo_annotated",
-                "cell_by_gene", "cell_by_bin"]:
+    for key in [
+        "secondary_analysis",
+        "scvelo_annotated",
+        "cell_by_gene",
+        "cell_by_bin",
+    ]:
         if key in id_str:
             return key
     return ""
@@ -295,8 +301,10 @@ def main() -> None:
     parser.add_argument(
         "--try-local-files",
         action="store_true",
-        help=("When opening assets, check to see if a local version exists"
-              f"in {LOCAL_DATA_BASE_PATH} before loading via http")
+        help=(
+            "When opening assets, check to see if a local version exists"
+            f"in {LOCAL_DATA_BASE_PATH} before loading via http"
+        ),
     )
     args = parser.parse_args()
     target_crate = args.target_crate

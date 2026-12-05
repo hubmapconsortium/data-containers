@@ -96,9 +96,7 @@ def asset_url(uuid: str, rel_path: str) -> str:
 
 
 def maybe_localize(content_url: str) -> str:
-    """
-    If a local file exists matching this asset URL, replace it with a file url.
-    """
+    """If a local file exists matching this asset URL, replace it with a file url."""
     LOGGER.info(f"Attempting to localize {content_url}")
     if match := ASSET_LOCALIZER_REGEX.match(content_url):
         local_path = Path(LOCAL_DATA_BASE_PATH) / match.group(2)
@@ -107,4 +105,3 @@ def maybe_localize(content_url: str) -> str:
         else:
             LOGGER.info(f"no such path {local_path}")
     return content_url
-

@@ -72,7 +72,7 @@ def open_zip_zarr_store(url, token=None):
             AsyncFileSystemWrapper(fs, asynchronous=True), read_only=True
         )
     elif url.startswith("file://"):
-        store = zarr.storage.ZipStore(url[len("file://"):])
+        store = zarr.storage.ZipStore(url[len("file://") :])
     else:
         raise RuntimeError("Unsupported URL type {url}")
     return store
@@ -110,7 +110,7 @@ def open_h5ad(url: str, auth_tok: str | None = None) -> AnnData:
         )
         return read_h5ad(fs.open(url, mode="rb"))
     elif url.startswith("file://"):
-        return read_h5ad(url[len("file://"):])
+        return read_h5ad(url[len("file://") :])
     else:
         raise RuntimeError("Unsupported URL type {url}")
 
@@ -317,10 +317,8 @@ def _get_part(obj: AnnData | dict, target: str) -> AnnData | dict:
 
 
 def anndata_detector(
-        ds_uuid: str,
-        rel_path: str,
-        try_local: bool=False
-    ) -> dict | None:
+    ds_uuid: str, rel_path: str, try_local: bool = False
+) -> dict | None:
     """If rel_path is an anndata root, return appropriate RecordSet info."""
     re_match_fs = ANNDATA_ZARR_RE.match(rel_path)
     re_match_zip = ANNDATA_ZARR_ZIP_RE.match(rel_path)
@@ -378,9 +376,9 @@ def anndata_detector(
 
 
 def open_anndata(
-        content_url: str,
-        include_str: str,
-    ) -> AnnData:
+    content_url: str,
+    include_str: str,
+) -> AnnData:
     """Open an AnnData store by URL."""
     LOGGER.debug(f"Opening {content_url} include_str={include_str}")
     auth_tok = os.environ["AUTH_TOK"]
@@ -412,9 +410,7 @@ def open_anndata(
         )
         return read_dask(store)
     elif content_url.endswith("h5ad"):
-        assert (
-            include_str == "*"
-        ), f"Unexpected FileSet 'includes' value {include_str}"
+        assert include_str == "*", f"Unexpected FileSet 'includes' value {include_str}"
         return open_h5ad(content_url, auth_tok=auth_tok)
     else:
         raise RuntimeError(f"Unexpected AnnData file type {content_url}")

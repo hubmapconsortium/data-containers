@@ -44,9 +44,7 @@ class BaseDataFrameFactory:
             fld_id = fld["@id"]
             fld_value = self.field_value_dict[fld_id]
             target_type = type(fld_value)
-            for base_class in [
-                sp.sparse.spmatrix
-            ]:
+            for base_class in [sp.sparse.spmatrix]:
                 if issubclass(target_type, base_class):
                     target_type = base_class
                     break
@@ -62,7 +60,8 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
         tp_cts = self.count_field_types()
         LOGGER.debug(f"{type(self).__name__} type counts:\n{pformat(tp_cts)}")
         if tp_cts[pd.core.indexes.base.Index] == 2 and (
-            tp_cts[da.core.Array] == 1 or tp_cts[np.ndarray] == 1
+            tp_cts[da.core.Array] == 1
+            or tp_cts[np.ndarray] == 1
             or tp_cts[sp.sparse.spmatrix] == 1
         ):
             return True
@@ -75,7 +74,7 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
             for fld in self.field_list
             if isinstance(
                 self.field_value_dict[fld["@id"]],
-                (np.ndarray, da.core.Array, sp.sparse.spmatrix)
+                (np.ndarray, da.core.Array, sp.sparse.spmatrix),
             )
         ][0]
         array_field_id = array_field["@id"]

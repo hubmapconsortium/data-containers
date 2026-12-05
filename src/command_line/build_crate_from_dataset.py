@@ -19,13 +19,13 @@ from rocrate.model import (
 from rocrate.rocrate import ROCrate
 from utils.api_calls import (
     HUBMAP_ORG_ENTITY,
+    LOCAL_DATA_BASE_PATH,
     asset_url,
     fetch_entity_info,
     fetch_uuid_files_info,
 )
 from utils.croissant_wrapper import CroissantWrapper, detect_recordset_root
 from utils.extractors import WrappedEntity
-from utils.api_calls import LOCAL_DATA_BASE_PATH
 
 logging.basicConfig(
     level=logging.INFO,
@@ -513,8 +513,10 @@ def main() -> None:
     parser.add_argument(
         "--try-local-files",
         action="store_true",
-        help=("When opening assets, check to see if a local version exists"
-              f"in {LOCAL_DATA_BASE_PATH} before loading via http")
+        help=(
+            "When opening assets, check to see if a local version exists"
+            f"in {LOCAL_DATA_BASE_PATH} before loading via http"
+        ),
     )
     args = parser.parse_args()
     target_id = args.target_id
