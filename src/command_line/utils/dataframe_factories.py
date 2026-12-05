@@ -12,6 +12,7 @@ import dask.array as da
 import mlcroissant as mlc
 import numpy as np
 import pandas as pd
+import scipy as sp
 
 logging.basicConfig(
     level=logging.INFO,
@@ -55,6 +56,7 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
         LOGGER.debug(f"{type(self).__name__} type counts:\n{pformat(tp_cts)}")
         if tp_cts[pd.core.indexes.base.Index] == 2 and (
             tp_cts[da.core.Array] == 1 or tp_cts[np.ndarray] == 1
+            or tp_cts[sp.sparse.spmatrix] == 1
         ):
             return True
         return False
