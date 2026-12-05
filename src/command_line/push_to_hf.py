@@ -6,7 +6,6 @@ import argparse
 import io
 import json
 import logging
-import re
 from pathlib import Path
 from pprint import pformat
 from string import Template
@@ -25,13 +24,11 @@ from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
 )
+from utils.api_calls import maybe_localize, LOCAL_DATA_BASE_PATH
 
 logging.basicConfig(
     level=logging.INFO,
 )
-
-LOCAL_DATA_BASE_PATH = "/hive/hubmap/data/public"
-ASSET_LOCALIZER_REGEX = re.compile(r"(https://assets.hubmapconsortium.org/)(.*)")
 
 README_TEMPLATE_FNAME = str(Path(__file__).parent / "readme_template.md")
 
@@ -54,22 +51,6 @@ FACTORY_TYPES = [
 ]
 
 
-def maybe_localize(content_url: str) -> str:
-    """
-    If a local file exists matching this asset URL, replace it with a file url.
-    """
-    LOGGER.info(f"Attempting to localize {content_url}")
-    if match := ASSET_LOCALIZER_REGEX.match(content_url):
-        LOGGER.info(f"match! {match.group(2)}")
-        local_path = Path(LOCAL_DATA_BASE_PATH) / match.group(2)
-        if local_path.exists():
-            LOGGER.info("found it!")
-            return f"file://{local_path}"
-        else:
-            LOGGER.info(f"no path {local_path}")
-    return content_url
-
-
 def adata_from_filesets(ds_json: dict[str, Any], try_local: bool=False) -> dict[str, AnnData]:
     """Build AnnData objects for all filesets."""
     rslt = {}
@@ -85,9 +66,9 @@ def adata_from_filesets(ds_json: dict[str, Any], try_local: bool=False) -> dict[
         content_url = container["schema:contentUrl"]
         if try_local:
             content_url = maybe_localize(content_url)
-        includes_str = file_set.get("includes")
+        include_str = file_set.get("includes")
         if encoding_format in ANNDATA_ENCODINGS:
-            rslt[fs_id] = open_anndata(content_url, includes_str)
+            rslt[fs_id] = open_anndata(content_url, include_str)
             LOGGER.info(f"successfully accessed anndata from fileset {fs_id}")
         else:
             LOGGER.error(

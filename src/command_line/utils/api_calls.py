@@ -1,7 +1,9 @@
 """Handle requests to HuBMAP APIs."""
 import logging
 import os
+import re
 from functools import lru_cache
+from pathlib import Path
 from pprint import pformat
 from typing import Any
 
@@ -22,6 +24,9 @@ HUBMAP_ORG_ENTITY = HUBMAP  # for lack of a better choice
 ENTITY_BASE = "https://portal.hubmapconsortium.org/browse/"
 
 HUBMAP_ORG_ENTITY = HUBMAP  # for lack of a better choice
+
+LOCAL_DATA_BASE_PATH = "/hive/hubmap/data/public"
+ASSET_LOCALIZER_REGEX = re.compile(f"({ASSETS_API})(.*)")
 
 
 def entity_iri(entity: Any) -> str:
@@ -88,3 +93,18 @@ def fetch_uuid_files_info(target_id: str) -> dict[str, Any]:
 def asset_url(uuid: str, rel_path: str) -> str:
     """Build the URL by which a file should be available from the ASSETS API."""
     return f"{ASSETS_API}/{uuid}/{rel_path}"
+
+
+def maybe_localize(content_url: str) -> str:
+    """
+    If a local file exists matching this asset URL, replace it with a file url.
+    """
+    LOGGER.info(f"Attempting to localize {content_url}")
+    if match := ASSET_LOCALIZER_REGEX.match(content_url):
+        local_path = Path(LOCAL_DATA_BASE_PATH) / match.group(2)
+        if local_path.exists():
+            return f"file://{local_path}"
+        else:
+            LOGGER.info(f"no such path {local_path}")
+    return content_url
+
