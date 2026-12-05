@@ -26,7 +26,7 @@ ENTITY_BASE = "https://portal.hubmapconsortium.org/browse/"
 HUBMAP_ORG_ENTITY = HUBMAP  # for lack of a better choice
 
 LOCAL_DATA_BASE_PATH = "/hive/hubmap/data/public"
-ASSET_LOCALIZER_REGEX = re.compile(f"({ASSETS_API})(.*)")
+ASSET_LOCALIZER_REGEX = re.compile(f"({ASSETS_API})/(.*)")
 
 
 def entity_iri(entity: Any) -> str:
