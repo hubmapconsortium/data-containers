@@ -99,7 +99,7 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
         assert (
             row_field_id and col_field_id
         ), f"The field {array_field_id} is missing an index"
-        if isinstance(field_value, sp.sparse.spmatrix):
+        if isinstance(array_value, sp.sparse.spmatrix):
             df = pd.DataFrame.sparse.from_spmatrix(
                 array_value,
                 columns=self.field_value_dict[col_field_id],
