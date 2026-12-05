@@ -74,7 +74,8 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
             fld
             for fld in self.field_list
             if isinstance(
-                self.field_value_dict[fld["@id"]], (np.ndarray, da.core.Array)
+                self.field_value_dict[fld["@id"]],
+                (np.ndarray, da.core.Array, sp.sparse.spmatrix)
             )
         ][0]
         array_field_id = array_field["@id"]
