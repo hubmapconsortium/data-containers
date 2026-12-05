@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from collections.abc import Generator
+from pprint import pformat
 from typing import Any
 
 import dask.array as da
@@ -51,6 +52,7 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
     def test(self) -> bool:
         """Test if the provided fields include an array and two indices."""
         tp_cts = self.count_field_types()
+        LOGGER.debug(f"{type(self).__name__} type counts:\n{pformat(tp_cts)}")
         if tp_cts[pd.core.indexes.base.Index] == 2 and (
             tp_cts[da.core.Array] == 1 or tp_cts[np.ndarray] == 1
         ):
@@ -107,6 +109,7 @@ class SeriesListDataFrameFactory(BaseDataFrameFactory):
     def test(self) -> bool:
         """Test if the provided fields include an index and one or more series."""
         tp_cts = self.count_field_types()
+        LOGGER.debug(f"{type(self).__name__} type counts:\n{pformat(tp_cts)}")
         if tp_cts[pd.core.indexes.base.Index] == 1 and (
             tp_cts[pd.core.series.Series] >= 1
         ):
