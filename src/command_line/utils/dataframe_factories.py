@@ -99,6 +99,10 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
         assert (
             row_field_id and col_field_id
         ), f"The field {array_field_id} is missing an index"
+        print(f"COLUMNS: {col_field_id}")
+        print(self.field_value_dict[col_field_id])
+        print(f"ROWS: {row_field_id}")
+        print(self.field_value_dict[row_field_id])
         df = pd.DataFrame(
             array_value,
             columns=self.field_value_dict[col_field_id],
