@@ -59,159 +59,173 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
     var_dtypes = rs_info.get("var_dtypes", {})
     X_shape = rs_info.get("X_shape", {})
 
-    # # Build the row index RecordSet
-    # row_field = mlc.Field(
-    #     id=safe_id(id_base, "/cells/cell-id"),
-    #     name="cell_id",
-    #     data_types=[mlc.DataType.TEXT],
-    #     source=mlc.Source(
-    #         file_set=id_base, extract=mlc.Extract(json_path="$.obs.index")
-    #     ),
-    # )
-    # field_list = [row_field]
-    # row_index_rs = {
-    #     "id": safe_id(id_base, "/cell-id-index"),
-    #     "name": "cell-id-index",
-    #     "description": "individual cell ids",
-    #     "fields": field_list,
-    # }
+    # Build the row index RecordSets
+    row_index_rsl = []
+    row_field_dict = {}
+    for modality in modalities:
+        row_field = mlc.Field(
+            id=safe_id(id_base, f"/{modality}/cell-id"),
+            name="cell_id",
+            data_types=[mlc.DataType.TEXT],
+            source=mlc.Source(
+                file_set=id_base, extract=mlc.Extract(json_path=f"$.mod.{modality}.obs.index")
+            ),
+        )
+        row_field_dict[modality] = row_field
+        field_list = [row_field]
+        row_index_rsl.append({
+            "id": safe_id(id_base, f"/{modality}/cell-id-index"),
+            "name": "cell-id-index",
+            "description": "individual cell ids",
+            "fields": field_list,
+        })
 
-    # # Build the column index RecordSet
-    # col_field = mlc.Field(
-    #     id=safe_id(id_base, "/cells/channel-id"),
-    #     name="channel_id",
-    #     data_types=[mlc.DataType.TEXT],
-    #     source=mlc.Source(
-    #         file_set=id_base, extract=mlc.Extract(json_path="$.var.index")
-    #     ),
-    # )
-    # field_list = [col_field]
-    # col_index_rs = {
-    #     "id": safe_id(id_base, "/channel-index"),
-    #     "name": "cell-index",
-    #     "description": "individual channel ids",
-    #     "fields": field_list,
-    # }
+    # Build the column index RecordSet
+    col_index_rsl = []
+    col_field_dict = {}
+    for modality in modalities:
+        col_field = mlc.Field(
+            id=safe_id(id_base, f"/{modality}/channel-id"),
+            name="channel_id",
+            data_types=[mlc.DataType.TEXT],
+            source=mlc.Source(
+                file_set=id_base, extract=mlc.Extract(json_path=f"$.mod.{modality}.var.index")
+            ),
+        )
+        col_field_dict[modality] = col_field
+        field_list = [col_field]
+        col_index_rsl.append({
+            "id": safe_id(id_base, f"/{modality}/channel-index"),
+            "name": "channel-index",
+            "description": "individual channel ids",
+            "fields": field_list,
+        })
 
-    # # Build the RecordSet for X, referencing the indices
-    # field_list = [
-    #     {
-    #         "id": safe_id(id_base, "/cells/expression-matrix"),
-    #         "name": "expression-matrix",
-    #         "data_types": [mlc.DataType.FLOAT],
-    #         "is_array": True,
-    #         "array_shape": f"{X_shape[0]},{X_shape[1]}",
-    #         "source": mlc.Source(
-    #             file_set=id_base, extract=mlc.Extract(json_path="$.X")
-    #         ),
-    #     },
-    #     {
-    #         "id": safe_id(id_base, "/cells/expression-rows"),
-    #         "name": "expression-rows",
-    #         "description": "expression matrix row IDs",
-    #         "data_types": [mlc.DataType.TEXT],
-    #         "references": mlc.Source(field=row_field.id),
-    #     },
-    #     {
-    #         "id": safe_id(id_base, "/cells/expression-columns"),
-    #         "name": "expresion-columns",
-    #         "description": "expression matrix column IDs",
-    #         "data_types": [mlc.DataType.TEXT],
-    #         "references": mlc.Source(field=col_field.id),
-    #     },
-    # ]
-    # field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
-    # X_rs = {
-    #     "id": safe_id(id_base, "/expression-matrix"),
-    #     "name": "expression-matrix",
-    #     "description": "expression data matrix",
-    #     "fields": field_list,
-    # }
+    # Build the RecordSet for X, referencing the indices
+    X_rsl = []
+    for modality in modalities:
+        field_list = [
+            {
+                "id": safe_id(id_base, f"/{modality}/expression-matrix"),
+                "name": "expression-matrix",
+                "data_types": [mlc.DataType.FLOAT],
+                "is_array": True,
+                "array_shape": f"{X_shape[modality][0]},{X_shape[modality][1]}",
+                "source": mlc.Source(
+                    file_set=id_base, extract=mlc.Extract(json_path=f"$.mod.{modality}.X")
+                ),
+            },
+            {
+                "id": safe_id(id_base, f"/{modality}/expression-rows"),
+                "name": "expression-rows",
+                "description": "expression matrix row IDs",
+                "data_types": [mlc.DataType.TEXT],
+                "references": mlc.Source(field=row_field_dict[modality].id),
+            },
+            {
+                "id": safe_id(id_base, f"/{modality}/expression-columns"),
+                "name": "expresion-columns",
+                "description": "expression matrix column IDs",
+                "data_types": [mlc.DataType.TEXT],
+                "references": mlc.Source(field=col_field_dict[modality].id),
+            },
+        ]
+        field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
+        X_rsl.append({
+            "id": safe_id(id_base, f"{modality}/expression-matrix-records"),
+            "name": "expression-matrix-records",
+            "description": "expression data matrix",
+            "fields": field_list,
+        })
 
-    # # Build the Record of fields representing the obs data, if any
-    # if len(obs_dtypes):
-    #     field_list = []
-    #     for col, dtype in obs_dtypes.items():
-    #         if cr_dtype := PANDAS_TO_CROISSANT_TYPES.get(str(dtype)):
-    #             field_list.append(
-    #                 {
-    #                     "id": safe_id(id_base, f"/cells/{col}"),
-    #                     "name": col,
-    #                     "data_types": [cr_dtype],
-    #                     "source": mlc.Source(
-    #                         file_set=id_base,
-    #                         extract=mlc.Extract(json_path=f"$.obs.'{col}'"),
-    #                     ),
-    #                 }
-    #             )
-    #         else:
-    #             raise RuntimeError(
-    #                 f"obs column {col} type {dtype} cannot be mapped to croissant"
-    #             )
-    #     field_list.append(
-    #         {
-    #             "id": safe_id(id_base, "/cells/obs-rows"),
-    #             "name": "obs-rows",
-    #             "description": "observation matrix row IDs",
-    #             "data_types": [mlc.DataType.TEXT],
-    #             "references": mlc.Source(field=row_field.id),
-    #         },
-    #     )
-    #     field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
-    #     obs_rs = {
-    #         "id": safe_id(id_base, "/cells-obs"),
-    #         "name": "cells-obs",
-    #         "description": "individual cells obs data",
-    #         "fields": field_list,
-    #     }
-    # else:
-    #     obs_rs = None
+    # Build the Record of fields representing the obs data, if any
+    obs_rsl = []
+    for modality in modalities:
+        if len(obs_dtypes[modality]):
+            field_list = []
+            for col, dtype in obs_dtypes[modality].items():
+                if cr_dtype := PANDAS_TO_CROISSANT_TYPES.get(str(dtype)):
+                    field_list.append(
+                        {
+                            "id": safe_id(id_base, f"/{modality}/obs-rows/{col}"),
+                            "name": col,
+                            "data_types": [cr_dtype],
+                            "source": mlc.Source(
+                                file_set=id_base,
+                                extract=mlc.Extract(json_path=f"$.mod.{modality}.obs.'{col}'"),
+                            ),
+                        }
+                    )
+                else:
+                    raise RuntimeError(
+                        f"obs column {modality}:{col} type {dtype} cannot be mapped to croissant"
+                    )
+            field_list.append(
+                {
+                    "id": safe_id(id_base, f"/{modality}/obs-rows"),
+                    "name": "obs-rows",
+                    "description": "observation matrix row IDs",
+                    "data_types": [mlc.DataType.TEXT],
+                    "references": mlc.Source(field=row_field_dict[modality].id),
+                },
+            )
+            field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
+            obs_rsl.append({
+                "id": safe_id(id_base, f"/{modality}/cells-obs"),
+                "name": "cells-obs",
+                "description": "individual cells obs data",
+                "fields": field_list,
+            })
+        else:
+            obs_rsl.append(None)
 
-    # # Build the Record of fields representing the var data, if any
-    # if len(var_dtypes):
-    #     field_list = []
-    #     for col, dtype in var_dtypes.items():
-    #         if cr_dtype := PANDAS_TO_CROISSANT_TYPES.get(str(dtype)):
-    #             field_list.append(
-    #                 {
-    #                     "id": safe_id(id_base, f"/attributes/{col}"),
-    #                     "name": col,
-    #                     "data_types": [cr_dtype],
-    #                     "source": mlc.Source(
-    #                         file_set=id_base,
-    #                         extract=mlc.Extract(json_path=f"$.var.'{col}'"),
-    #                     ),
-    #                 }
-    #             )
-    #         else:
-    #             raise RuntimeError(
-    #                 f"var column {col} type {dtype} cannot be mapped to croissant"
-    #             )
-    #     field_list.append(
-    #         {
-    #             "id": safe_id(id_base, "/cells/var-rows"),
-    #             "name": "var-rows",
-    #             "description": "attribute matrix rows",
-    #             "data_types": [mlc.DataType.TEXT],
-    #             "references": mlc.Source(field=col_field.id),
-    #         },
-    #     )
-    #     field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
-    #     var_rs = {
-    #         "id": safe_id(id_base, "/cells-var"),
-    #         "name": "cells-var",
-    #         "description": "individual cells var data",
-    #         "fields": field_list,
-    #     }
-    # else:
-    #     var_rs = None
+    # Build the Record of fields representing the var data, if any
+    var_rsl = []
+    for modality in modalities:
+        if len(var_dtypes[modality]):
+            field_list = []
+            for col, dtype in var_dtypes[modality].items():
+                if cr_dtype := PANDAS_TO_CROISSANT_TYPES.get(str(dtype)):
+                    field_list.append(
+                        {
+                            "id": safe_id(id_base, f"/{modality}/var-cols/{col}"),
+                            "name": col,
+                            "data_types": [cr_dtype],
+                            "source": mlc.Source(
+                                file_set=id_base,
+                                extract=mlc.Extract(json_path=f"$.var.'{col}'"),
+                            ),
+                        }
+                    )
+                else:
+                    raise RuntimeError(
+                        f"var column {col} type {dtype} cannot be mapped to croissant"
+                    )
+            field_list.append(
+                {
+                    "id": safe_id(id_base, f"/{modality}/var-cols"),
+                    "name": "var-cols"
+                    "",
+                    "description": "attribute matrix rows",
+                    "data_types": [mlc.DataType.TEXT],
+                    "references": mlc.Source(field=col_field_dict[modality].id),
+                },
+            )
+            field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
+            var_rsl.append({
+                "id": safe_id(id_base, f"/{modality}/cells-var"),
+                "name": "cells-var",
+                "description": "individual cells var data",
+                "fields": field_list,
+            })
+        else:
+            var_rsl.append(None)
 
-    # rslt = list(
-    #     elt
-    #     for elt in [row_index_rs, col_index_rs, X_rs, obs_rs, var_rs]
-    #     if elt is not None
-    # )
-    rslt = []
+    rslt = list(
+        elt
+        for elt in row_index_rsl + col_index_rsl + X_rsl + obs_rsl + var_rsl
+        if elt is not None
+    )
     LOGGER.info(f"mudata_rs_func returning:\n{pformat(rslt)}")
     return rslt
 

@@ -152,7 +152,7 @@ def anndata_rs_func(rs_info: dict) -> list[dict]:
     field_list = [col_field]
     col_index_rs = {
         "id": safe_id(id_base, "/channel-index"),
-        "name": "cell-index",
+        "name": "channel-index",
         "description": "individual channel ids",
         "fields": field_list,
     }

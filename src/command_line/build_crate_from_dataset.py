@@ -64,6 +64,12 @@ DEFAULT_INGEST_PIPELINE_URL = "https://github.com/hubmapconsortium/ingest-pipeli
 # - the workflow_instance lacks start and end dates
 # - "homo sapiens" is hard-coded into the keywords.  That will have to be
 #   fixed for SenNet.
+# - Field and RecordSet algorithms for AnnData and MuData always use names like
+#   "channel-id". These are appropriate for imaging methods like
+#   phenocycler but not for RNAseq or ATACseq.  Those cases should be detected
+#   and names like "gene-id" or "transcript-id" for RNAseq and something like
+#   genomic intervals for ATACseq.  The modality names atac_cbg (for cell-by-gene)
+#   and atac_cbb (for cell-by-bin) should determine these channel names.
 # - published examples for testing:
 #   TARGET_ID = "HBM866.VMBK.952"  # PhenoCycler [deepcell + sprm] (not zipped)
 #   TARGET_ID = "HBM829.QVHB.362"  # PhenoCycler [deepcell + sprm]
