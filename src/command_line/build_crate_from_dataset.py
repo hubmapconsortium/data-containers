@@ -75,6 +75,7 @@ DEFAULT_INGEST_PIPELINE_URL = "https://github.com/hubmapconsortium/ingest-pipeli
 #   TARGET_ID = "HBM989.FSPK.593"  # snRNAseq [salmon]
 #   TARGET_ID = "HBM546.GJNP.882"  # CODEX with category data (QA)
 #   TARGET_ID = "HBM445.DGWX.599"  # ATACseq [SNAPatac]
+#   TARGET_ID = "HBM465.BPDW.356"  # 10X Multiome [Salmon + ArchR + Muon]
 ###############
 
 
@@ -532,6 +533,7 @@ def main() -> None:
         logging.getLogger("utils.api_calls").setLevel(logging.DEBUG)
         logging.getLogger("utils.croissant_wrapper").setLevel(logging.DEBUG)
         logging.getLogger("utils.anndata_tools").setLevel(logging.DEBUG)
+        logging.getLogger("utils.mudata_tools").setLevel(logging.DEBUG)
     ds_entity = WrappedEntity(fetch_entity_info(target_id))
 
     uuid_files = fetch_uuid_files_info(target_id)
@@ -613,11 +615,12 @@ def main() -> None:
                 or recordset_args
             ):
                 LOGGER.debug(f"Adding {fl['rel_path']}")
+                print("DON'T FORGET TO RESET validate_url to True below")
                 crate.add_file(
-                    asset_url(ds_entity["uuid"], fl["rel_path"]), validate_url=True
+                    asset_url(ds_entity["uuid"], fl["rel_path"]), validate_url=False
                 )
                 wrapped_croissant.add_file(
-                    ds_entity["uuid"], fl, blk_idx.get(fl["rel_path"])
+                    ds_entity["uuid"], fl, blk_idx.get(fl["rel_path"]), try_local
                 )
                 if recordset_args:
                     wrapped_croissant.add_recordset_from_root(recordset_args)

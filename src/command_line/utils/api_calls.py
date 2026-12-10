@@ -25,7 +25,8 @@ ENTITY_BASE = "https://portal.hubmapconsortium.org/browse/"
 
 HUBMAP_ORG_ENTITY = HUBMAP  # for lack of a better choice
 
-LOCAL_DATA_BASE_PATH = "/hive/hubmap/data/public"
+#LOCAL_DATA_BASE_PATH = "/hive/hubmap/data/public"
+LOCAL_DATA_BASE_PATH = "/home/welling/mudata"
 ASSET_LOCALIZER_REGEX = re.compile(f"({ASSETS_API})/(.*)")
 
 

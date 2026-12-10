@@ -14,6 +14,10 @@ EDAM_INFO = {
         "desc": "h5ad (anndata)",
         "mime": "application/x-hdf5",
     },
+    ("EDAM_1.24.format_3590", None): {
+        "desc": "h5mu (mudata)",
+        "mime": "application/x-hdf5",
+    },
     ("EDAM_1.24.format_3915", None): {"desc": "zarr", "mime": "application/vnd.zarr"},
     ("EDAM_1.24.format_4006", None): {
         "desc": "zarr (spatialdata)",

@@ -320,6 +320,7 @@ def main() -> None:
         logging.getLogger("utils.anndata_tools").setLevel(logging.DEBUG)
         logging.getLogger("utils.croissant_wrapper").setLevel(logging.DEBUG)
         logging.getLogger("utils.dataframe_factories").setLevel(logging.DEBUG)
+        logging.getLogger("utils.mudata_tools").setLevel(logging.DEBUG)
 
     ds_json = read_croissant_json(target_crate)
 

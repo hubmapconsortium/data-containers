@@ -1,4 +1,4 @@
-"""Provides functions to build the Croissant file."""
+"""Provides support for AnnData files/directories."""
 import logging
 import os
 import re
@@ -17,7 +17,10 @@ from fsspec.implementations.http import HTTPFileSystem
 from fsspec.implementations.zip import ZipFileSystem
 
 from .api_calls import asset_url, maybe_localize
-from .utils import FILESET_KEYWORDS, rel_path_to_id, safe_id
+from .utils import (
+    FILESET_KEYWORDS, rel_path_to_id, safe_id,
+    PANDAS_TO_CROISSANT_TYPES
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -26,17 +29,6 @@ ANNDATA_ENCODINGS = ["application/x-zarr", "application/x-h5ad"]
 ANNDATA_ZARR_RE = re.compile(r"(anndata-zarr/.*anndata.zarr/.zgroup)")
 ANNDATA_ZARR_ZIP_RE = re.compile(r"(anndata-zarr/.*anndata.zarr.zip)")
 ANNDATA_H5AD_RE = re.compile(r"([^/]*\.h5ad)")
-
-PANDAS_TO_CROISSANT_TYPES = {
-    "int64": mlc.DataType.INTEGER,
-    "uint8": mlc.DataType.INTEGER,
-    "float64": mlc.DataType.FLOAT,
-    "float32": mlc.DataType.FLOAT,
-    "bool": mlc.DataType.BOOL,
-    "object": mlc.DataType.TEXT,
-    "string": mlc.DataType.TEXT,
-    "category": mlc.DataType.TEXT,
-}
 
 
 #
