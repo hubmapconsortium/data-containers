@@ -1,3 +1,4 @@
+#!/usr/bin/env python
 """Build an RO-Crate and a Croissant for a dataset."""
 import argparse
 import logging
@@ -8,14 +9,6 @@ from pprint import pformat
 from tempfile import TemporaryDirectory
 from typing import List
 
-from api_calls import (
-    HUBMAP_ORG_ENTITY,
-    asset_url,
-    fetch_entity_info,
-    fetch_uuid_files_info,
-)
-from croissant_wrapper import CroissantWrapper, detect_recordset_root
-from extractors import WrappedEntity
 from rocrate.model import (
     ComputerLanguage,
     ContextEntity,
@@ -24,6 +17,14 @@ from rocrate.model import (
     SoftwareApplication,
 )
 from rocrate.rocrate import ROCrate
+from utils.api_calls import (
+    HUBMAP_ORG_ENTITY,
+    asset_url,
+    fetch_entity_info,
+    fetch_uuid_files_info,
+)
+from utils.croissant_wrapper import CroissantWrapper, detect_recordset_root
+from utils.extractors import WrappedEntity
 
 logging.basicConfig(
     level=logging.INFO,
@@ -62,13 +63,16 @@ DEFAULT_INGEST_PIPELINE_URL = "https://github.com/hubmapconsortium/ingest-pipeli
 # - the workflow_instance lacks start and end dates
 # - "homo sapiens" is hard-coded into the keywords.  That will have to be
 #   fixed for SenNet.
-#   TARGET_ID = "HBM567.VCBK.562"
-#   TARGET_ID = "HBM487.HJZB.546"  # primary dataset
-# - published examples:
-#   TARGET_ID = "HBM866.VMBK.952"
+# - published examples for testing:
+#   TARGET_ID = "HBM866.VMBK.952"  # PhenoCycler [deepcell + sprm] (not zipped)
+#   TARGET_ID = "HBM829.QVHB.362"  # PhenoCycler [deepcell + sprm]
+#   TARGET_ID = "HBM777.TLQL.487"  # CODEX [cytokit + sprm]
+#   TARGET_ID = "HBM334.FXDL.837"  # PhenoCycler + SPRM
 #   TARGET_ID = "HBM473.QLDT.264"  # primary dataset
-#   TARGET_ID = "HBM748.CHWC.963"  # derived from snare-seq
-#   TARGET_ID = "HBM953.LMWQ.235"  # CODEX processed with zipped Zarr
+#   TARGET_ID = "HBM748.CHWC.963"  # derived from snare-seq; no uploadable data yet
+#   TARGET_ID = "HBM953.LMWQ.235"  # CODEX [cytokit + sprm] with zipped Zarr
+#   TARGET_ID = "HBM989.FSPK.593"  # snRNAseq [salmon]
+#   TARGET_ID = "HBM546.GJNP.882"  # CODEX with category data (QA)
 ###############
 
 
@@ -522,7 +526,7 @@ def main() -> None:
     blk_idx = {}
     for file_blk in uuid_files:
         blk_idx[file_blk["path"]] = file_blk
-    LOGGER.info(f"blk_idx is:\n{pformat(blk_idx, depth=1)}")
+    LOGGER.debug(f"blk_idx is:\n{pformat(blk_idx, depth=1)}")
 
     # The dataset DOIs point to the Portal, which is basically a landing page, which is
     # forbidden as the direct link for a dataset under FAIR.  So we can't use the DOI

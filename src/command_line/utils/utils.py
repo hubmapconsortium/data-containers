@@ -11,7 +11,10 @@ RECORDSET_KEYWORDS = ["id", "name", "description", "fields"]
 def safe_id(base: str, key: str | None = None) -> str:
     """Work around mlcommons restrictions on id strings."""
     if key:
-        id = f"{base}/{key}"
+        if key.startswith("/"):
+            id = f"{base}{key}"
+        else:
+            id = f"{base}/{key}"
     else:
         id = f"{base}"
     id = id.replace(" ", "--")

@@ -6,33 +6,37 @@ import argparse
 import io
 import json
 import logging
-import os
+from pathlib import Path
 from pprint import pformat
+from string import Template
 from typing import Any
 from zipfile import ZipFile
 
-import dask.array as da
 import mlcroissant as mlc
+import pandas as pd
 import yaml
-import zarr
 from anndata import AnnData
-from anndata.experimental import StorageType, read_dispatched
-from anndata.io import read_elem
-from dataframe_factories import (
+from datasets import Dataset
+from huggingface_hub import HfApi
+from jsonpath_ng import parse
+from utils.anndata_tools import ANNDATA_ENCODINGS, open_anndata
+from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
 )
-from datasets import Dataset
-from fsspec.implementations.asyn_wrapper import AsyncFileSystemWrapper
-from fsspec.implementations.zip import ZipFileSystem
-from huggingface_hub import HfApi
-from jsonpath_ng import parse
 
 logging.basicConfig(
     level=logging.INFO,
 )
 
+README_TEMPLATE_FNAME = str(Path(__file__).parent / "readme_template.md")
+
 LOGGER = logging.getLogger(__name__)
+
+#
+# Test boundaries for choosing to not transcribe certain dataframes
+#
+ELIDE_MAX_COLS = 500
 
 #
 # These DataFrameFactory classes translate RecordSets to HF tables.
@@ -46,59 +50,6 @@ FACTORY_TYPES = [
 ]
 
 
-# Temporarily copied from anndata_zarr_tools in the phenocycler-to-hf branch
-# until that branch gets merged
-class SafeZipFileSystem(ZipFileSystem):
-    """
-    Define ZipFileSystem with better FileNoteFound behavior.
-
-    zarr 3 treats FileNotFoundError as "key absent"; ZipFileSystem raises KeyError,
-    which breaks zarr's probes for optional metadata files.
-    """
-
-    def _open(self, path, mode="rb", *args, **kwargs):
-        try:
-            return super()._open(path, mode, *args, **kwargs)
-        except KeyError as e:
-            raise FileNotFoundError(path) from e
-
-
-def create_zip_zarr_store(url: str, token: str = None) -> StorageType:
-    """Open a remote zipped zarr file via URL."""
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    fs = SafeZipFileSystem(
-        fo=url,
-        target_protocol="https",  # NOT remote_protocol/remote_options: silently ignored
-        target_options={"client_kwargs": {"headers": headers}},
-    )
-    # zarr 3's FsspecStore needs an async filesystem; ZipFileSystem is sync.
-    store = zarr.storage.FsspecStore(
-        AsyncFileSystemWrapper(fs, asynchronous=True), read_only=True
-    )
-    return store
-
-
-def read_dask(store: StorageType) -> AnnData:
-    """Produce an AnnData from a Zarr store with Dask."""
-
-    def callback(func, elem_name: str, elem, iospec):
-        if iospec.encoding_type in (
-            "dataframe",
-            "csr_matrix",
-            "csc_matrix",
-            "awkward-array",
-        ):
-            # Preventing recursing inside of these types
-            return read_elem(elem)
-        elif iospec.encoding_type == "array":
-            return da.from_zarr(elem)
-        else:
-            return func(elem)
-
-    adata = read_dispatched(store, callback=callback)
-    return adata
-
-
 def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
     """Build AnnData objects for all filesets."""
     rslt = {}
@@ -107,40 +58,14 @@ def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
     ]:
         fs_id = file_set["@id"]
         contained_in = file_set["schema:containedIn"]["@id"]
-        if (
-            encoding_format := file_set.get("schema:encodingFormat")
-        ) == "application/x-zarr":
-            container = [
-                elt
-                for elt in ds_json["schema:distribution"]
-                if elt["@id"] == contained_in
-            ][0]
-            content_url = container["schema:contentUrl"]
-            includes_str = file_set.get("includes")
-            if content_url.endswith(".zip"):
-                assert (
-                    includes_str == "*/*"
-                ), f"Unexpected FileSet 'includes' value {includes_str}"
-                store = zarr.open(
-                    create_zip_zarr_store(content_url, token=os.environ["AUTH_TOK"]),
-                    mode="r",
-                )
-                adata = read_dask(store)
-            else:
-                assert (
-                    includes_str == "../**/*"
-                ), f"Unexpected FileSet 'includes' value {includes_str}"
-                offset = content_url.rfind("/")
-                base_url = content_url[:offset]
-                store = zarr.open(
-                    base_url,
-                    mode="r",
-                    storage_options={
-                        "headers": {"Authorization": f"Bearer {os.environ['AUTH_TOK']}"}
-                    },
-                )
-                adata = read_dask(store)
-            rslt[fs_id] = adata
+        encoding_format = file_set.get("schema:encodingFormat")
+        container = [
+            elt for elt in ds_json["schema:distribution"] if elt["@id"] == contained_in
+        ][0]
+        content_url = container["schema:contentUrl"]
+        includes_str = file_set.get("includes")
+        if encoding_format in ANNDATA_ENCODINGS:
+            rslt[fs_id] = open_anndata(content_url, includes_str)
             LOGGER.info(f"successfully accessed anndata from fileset {fs_id}")
         else:
             LOGGER.error(
@@ -193,6 +118,10 @@ def read_croissant_json(target_crate: str) -> dict[str, Any]:
                 raise RuntimeError(
                     f"Zip file {target_crate} does not contain croissant.json"
                 )
+    else:
+        err_str = f"{target_crate} is not JSON or a zip"
+        LOGGER.error(err_str)
+        raise RuntimeError(err_str)
     return ds.metadata.to_json()
 
 
@@ -299,14 +228,49 @@ def build_readme(ds_json: dict[str, Any], config_list: list[dict[str, Any]]) -> 
     LOGGER.debug(f"Metadata:\n{pformat(md_info)}")
 
     descr = ds_json["schema:description"].replace("[", r"\[").replace("]", r"\]")
+
+    readme_template = Path(README_TEMPLATE_FNAME).read_text()
+
     with io.StringIO() as readme_fo:
-        readme_fo.write("---\n")
-        yaml.dump(md_info, readme_fo)
-        readme_fo.write("---\n")
-        readme_fo.write(f"# {ds_json['schema:name']}\n")
-        readme_fo.write(descr)
-        readme_str = readme_fo.getvalue()
-    return readme_str
+        readme_fo.write(
+            Template(readme_template).safe_substitute(
+                {
+                    "metadata": yaml.safe_dump(md_info),
+                    "name": ds_json["schema:name"],
+                    "description": descr,
+                }
+            )
+        )
+        return readme_fo.getvalue()
+
+
+def id_to_name_hint(id_str: str) -> str:
+    """
+    Return an identifying recordSet name component based on an id string.
+
+    Unfortunately the available dataset descriptive information does not
+    fully distinguish between multiple files of the same type in a dataset.
+    For example, multiple AnnData files may be present with filenames
+    containing strings like "secondary" and "scvelo" but no distinguishing
+    descriptions.  This routine is a hack specific to HuBMAP datasets to
+    help distinguish the RecordSets derived from these files.
+    """
+    for key in ["secondary_analysis", "scvelo_annotated"]:
+        if key in id_str:
+            return key
+    return ""
+
+
+def elision_test(df: pd.DataFrame, config_name: str) -> bool:
+    """Test if this DataFrame should be dropped from transcription."""
+    nrows, ncols = df.shape
+
+    # Some dataframes are just too wide for HF.  For example, we can't
+    # work with a dataset that has a column for every RNA sequence.
+    if ncols > ELIDE_MAX_COLS:
+        LOGGER.info(f"DataFrame for {config_name} has too many columns")
+        return True
+    return False
 
 
 def main() -> None:
@@ -333,7 +297,9 @@ def main() -> None:
         LOGGER.setLevel(logging.DEBUG)
         logging.getLogger("requests").setLevel(logging.DEBUG)
         logging.getLogger("urllib3").setLevel(logging.DEBUG)
-        # logging.getLogger("datafame_factories").setLevel(logging.DEBUG)
+        logging.getLogger("utils.datafame_factories").setLevel(logging.DEBUG)
+        logging.getLogger("utils.anndata_tools").setLevel(logging.DEBUG)
+        logging.getLogger("utils.croissant_wrapper").setLevel(logging.DEBUG)
 
     ds_json = read_croissant_json(target_crate)
 
@@ -348,16 +314,22 @@ def main() -> None:
     for record_set in ds_json.get("recordSet", []):
         rs_name = record_set["schema:name"]
         rs_id = record_set["@id"]
+        name_hint = id_to_name_hint(rs_id)
         rs_transcribed = False
         rs_ds_count = 0
         for factory_type in FACTORY_TYPES:
             factory = factory_type(record_set["field"], all_field_values_d)
             if factory.test():
                 for df in factory:
+                    count_str = f"{int(rs_ds_count) + 1}" if rs_ds_count else ""
+                    config_name = "-".join(
+                        [elt for elt in [rs_name, name_hint, count_str] if elt]
+                    )
+                    if elision_test(df, config_name):
+                        LOGGER.info(f"RecordSet {config_name} was elided")
+                        continue
                     rs_transcribed = True
                     dataset = Dataset.from_pandas(df)
-                    count_str = f"- {int(rs_ds_count) + 1}" if rs_ds_count else ""
-                    config_name = f"{rs_name}{count_str}"
                     config_list.append(
                         {
                             "config_name": config_name,
@@ -371,7 +343,12 @@ def main() -> None:
                             f"Dry run ; skipping push of {repo_id} {config_name}"
                         )
                     else:
-                        dataset.push_to_hub(repo_id=repo_id, config_name=config_name)
+                        LOGGER.info(f"Beginning {config_name} push_to_hub")
+                        dataset.push_to_hub(
+                            repo_id=repo_id,
+                            config_name=config_name,
+                            max_shard_size="16MB",
+                        )
                         LOGGER.info(
                             f"Pushed {repo_id} {config_name} to HuggingFace hub"
                         )
