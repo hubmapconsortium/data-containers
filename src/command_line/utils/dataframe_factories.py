@@ -5,12 +5,14 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from collections.abc import Generator
+from pprint import pformat
 from typing import Any
 
 import dask.array as da
 import mlcroissant as mlc
 import numpy as np
 import pandas as pd
+import scipy as sp
 
 logging.basicConfig(
     level=logging.INFO,
@@ -41,7 +43,12 @@ class BaseDataFrameFactory:
         for fld in self.field_list:
             fld_id = fld["@id"]
             fld_value = self.field_value_dict[fld_id]
-            fld_val_tp_cnts[type(fld_value)] += 1
+            target_type = type(fld_value)
+            for base_class in [sp.sparse.spmatrix]:
+                if issubclass(target_type, base_class):
+                    target_type = base_class
+                    break
+            fld_val_tp_cnts[target_type] += 1
         return fld_val_tp_cnts
 
 
@@ -51,8 +58,11 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
     def test(self) -> bool:
         """Test if the provided fields include an array and two indices."""
         tp_cts = self.count_field_types()
+        LOGGER.debug(f"{type(self).__name__} type counts:\n{pformat(tp_cts)}")
         if tp_cts[pd.core.indexes.base.Index] == 2 and (
-            tp_cts[da.core.Array] == 1 or tp_cts[np.ndarray] == 1
+            tp_cts[da.core.Array] == 1
+            or tp_cts[np.ndarray] == 1
+            or tp_cts[sp.sparse.spmatrix] == 1
         ):
             return True
         return False
@@ -63,7 +73,8 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
             fld
             for fld in self.field_list
             if isinstance(
-                self.field_value_dict[fld["@id"]], (np.ndarray, da.core.Array)
+                self.field_value_dict[fld["@id"]],
+                (np.ndarray, da.core.Array, sp.sparse.spmatrix),
             )
         ][0]
         array_field_id = array_field["@id"]
@@ -87,17 +98,24 @@ class ExpressionMatrixDataFrameFactory(BaseDataFrameFactory):
         assert (
             row_field_id and col_field_id
         ), f"The field {array_field_id} is missing an index"
-        df = pd.DataFrame(
-            array_value,
-            columns=self.field_value_dict[col_field_id],
-            index=self.field_value_dict[row_field_id],
-        )
-        # avoid the rare case where the matrix is much wider than it is long
-        nrows, ncols = df.shape
-        if ncols >= 3 * nrows:
-            yield df.transpose()
+        if isinstance(array_value, sp.sparse.spmatrix):
+            df = pd.DataFrame.sparse.from_spmatrix(
+                array_value,
+                columns=self.field_value_dict[col_field_id],
+                index=self.field_value_dict[row_field_id],
+            )
         else:
-            yield df
+            df = pd.DataFrame(
+                array_value,
+                columns=self.field_value_dict[col_field_id],
+                index=self.field_value_dict[row_field_id],
+            )
+            # avoid the rare case where the matrix is much wider than it is long
+            nrows, ncols = df.shape
+            if ncols >= 3 * nrows:
+                df = df.transpose()
+        LOGGER.debug(f"{type(self).__name__} produced a {df.shape} DataFrame")
+        yield df
 
 
 class SeriesListDataFrameFactory(BaseDataFrameFactory):
@@ -106,6 +124,7 @@ class SeriesListDataFrameFactory(BaseDataFrameFactory):
     def test(self) -> bool:
         """Test if the provided fields include an index and one or more series."""
         tp_cts = self.count_field_types()
+        LOGGER.debug(f"{type(self).__name__} type counts:\n{pformat(tp_cts)}")
         if tp_cts[pd.core.indexes.base.Index] == 1 and (
             tp_cts[pd.core.series.Series] >= 1
         ):
@@ -134,6 +153,7 @@ class SeriesListDataFrameFactory(BaseDataFrameFactory):
             col_names.append(fld["schema:name"])
         df = pd.concat(col_values, axis=1, keys=col_names)
         assert df.index.equals(index_field_value), "index does not match columns"
+        LOGGER.debug(f"{type(self).__name__} produced a {df.shape} DataFrame")
         # avoid the rare case where the matrix is much wider than it is long
         nrows, ncols = df.shape
         if ncols >= 3 * nrows:

@@ -20,6 +20,7 @@ from datasets import Dataset
 from huggingface_hub import HfApi
 from jsonpath_ng import parse
 from utils.anndata_tools import ANNDATA_ENCODINGS, open_anndata
+from utils.api_calls import LOCAL_DATA_BASE_PATH, maybe_localize
 from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
@@ -50,7 +51,9 @@ FACTORY_TYPES = [
 ]
 
 
-def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
+def adata_from_filesets(
+    ds_json: dict[str, Any], try_local: bool = False
+) -> dict[str, AnnData]:
     """Build AnnData objects for all filesets."""
     rslt = {}
     for file_set in [
@@ -63,9 +66,11 @@ def adata_from_filesets(ds_json: dict[str, Any]) -> dict[str, AnnData]:
             elt for elt in ds_json["schema:distribution"] if elt["@id"] == contained_in
         ][0]
         content_url = container["schema:contentUrl"]
-        includes_str = file_set.get("includes")
+        if try_local:
+            content_url = maybe_localize(content_url)
+        include_str = file_set.get("includes")
         if encoding_format in ANNDATA_ENCODINGS:
-            rslt[fs_id] = open_anndata(content_url, includes_str)
+            rslt[fs_id] = open_anndata(content_url, include_str)
             LOGGER.info(f"successfully accessed anndata from fileset {fs_id}")
         else:
             LOGGER.error(
@@ -255,7 +260,12 @@ def id_to_name_hint(id_str: str) -> str:
     descriptions.  This routine is a hack specific to HuBMAP datasets to
     help distinguish the RecordSets derived from these files.
     """
-    for key in ["secondary_analysis", "scvelo_annotated"]:
+    for key in [
+        "secondary_analysis",
+        "scvelo_annotated",
+        "cell_by_gene",
+        "cell_by_bin",
+    ]:
         if key in id_str:
             return key
     return ""
@@ -288,10 +298,19 @@ def main() -> None:
         action="store_true",
         help="Build internal data structures but do not actually upload anything to HF",
     )
+    parser.add_argument(
+        "--try-local-files",
+        action="store_true",
+        help=(
+            "When opening assets, check to see if a local version exists"
+            f"in {LOCAL_DATA_BASE_PATH} before loading via http"
+        ),
+    )
     args = parser.parse_args()
     target_crate = args.target_crate
     debug = args.debug
     dry_run = args.dry_run
+    try_local = args.try_local_files
 
     if debug:
         LOGGER.setLevel(logging.DEBUG)
@@ -300,13 +319,14 @@ def main() -> None:
         logging.getLogger("utils.datafame_factories").setLevel(logging.DEBUG)
         logging.getLogger("utils.anndata_tools").setLevel(logging.DEBUG)
         logging.getLogger("utils.croissant_wrapper").setLevel(logging.DEBUG)
+        logging.getLogger("utils.dataframe_factories").setLevel(logging.DEBUG)
 
     ds_json = read_croissant_json(target_crate)
 
     base_name = ds_json["schema:name"]
     repo_id = f"HuBMAP/{base_name}"
 
-    fileset_d = adata_from_filesets(ds_json)
+    fileset_d = adata_from_filesets(ds_json, try_local)
     all_fields_d = collect_fields(ds_json)
     all_field_values_d = collect_field_values(all_fields_d, fileset_d)
     resolve_references(all_fields_d, all_field_values_d)
