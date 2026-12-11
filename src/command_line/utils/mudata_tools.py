@@ -23,6 +23,8 @@ LOGGER = logging.getLogger(__name__)
 
 MUDATA_ENCODINGS = ["application/x-hdf5"]
 
+MUDATA_MATCH_PAIRS = [(elt, ".h5mu") for elt in MUDATA_ENCODINGS]
+
 MUDATA_H5MU_RE = re.compile(r"([^/]*\.h5mu)")
 
 
@@ -193,7 +195,7 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
                             "data_types": [cr_dtype],
                             "source": mlc.Source(
                                 file_set=id_base,
-                                extract=mlc.Extract(json_path=f"$.var.'{col}'"),
+                                extract=mlc.Extract(json_path=f"$.mod.{modality}.var.'{col}'"),
                             ),
                         }
                     )

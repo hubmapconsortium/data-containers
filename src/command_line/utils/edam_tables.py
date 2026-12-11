@@ -1,4 +1,4 @@
-"""Provides file type information based on edam code and extension."""
+"""Maps between edam code and extension and file type info."""
 EDAM_INFO = {
     ("EDAM_1.24.format_3727", None): {"desc": "tiff", "mime": "image/tiff"},
     ("EDAM_1.24.format_3464", None): {"desc": "json", "mime": "application/json"},
@@ -14,7 +14,7 @@ EDAM_INFO = {
         "desc": "h5ad (anndata)",
         "mime": "application/x-hdf5",
     },
-    ("EDAM_1.24.format_3590", None): {
+    ("EDAM_1.24.format_3590", ".h5mu"): {
         "desc": "h5mu (mudata)",
         "mime": "application/x-hdf5",
     },

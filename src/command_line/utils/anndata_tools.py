@@ -25,6 +25,7 @@ from .utils import (
 LOGGER = logging.getLogger(__name__)
 
 ANNDATA_ENCODINGS = ["application/x-zarr", "application/x-h5ad"]
+ANNDATA_MATCH_PAIRS = [(elt, None) for elt in ANNDATA_ENCODINGS]
 
 ANNDATA_ZARR_RE = re.compile(r"(anndata-zarr/.*anndata.zarr/.zgroup)")
 ANNDATA_ZARR_ZIP_RE = re.compile(r"(anndata-zarr/.*anndata.zarr.zip)")
