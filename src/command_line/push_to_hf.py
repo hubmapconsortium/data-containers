@@ -26,7 +26,8 @@ from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
 )
-from utils.mudata_tools import MUDATA_ENCODINGS, MUDATA_MATCH_PAIRS, open_mudata
+from utils.mudata_tools import MUDATA_MATCH_PAIRS, open_mudata
+from utils.utils import prioritized_match
 
 DataSource = Union[AnnData, MuData]
 
@@ -77,23 +78,10 @@ def data_from_filesets(
             (ANNDATA_MATCH_PAIRS, open_anndata),
             (MUDATA_MATCH_PAIRS, open_mudata),
         ]
-        access_func = None
-        # Order of operations matters here
-        for match_pairs, func in match_test_chain:
-            for pair in match_pairs:
-                encoding, ext = pair
-                if encoding == encoding_format and content_url.endswith(ext):
-                    access_func = func
-        for match_pairs, func in match_test_chain:
-            for pair in match_pairs:
-                encoding, ext = pair
-                if encoding == encoding_format and ext is None:
-                    access_func = func
-        for match_pairs, func in match_test_chain:
-            for pair in match_pairs:
-                encoding, ext = pair
-                if encoding is None and content_url.endswith(ext):
-                    access_func = func
+        access_func = prioritized_match(
+            encoding_format, content_url,
+            match_test_chain
+        )
         if access_func:
             rslt[fs_id] = access_func(content_url, include_str)
             LOGGER.info(

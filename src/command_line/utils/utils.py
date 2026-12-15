@@ -4,6 +4,10 @@ import hashlib
 import mlcroissant as mlc
 import requests
 
+from typing import Any
+
+MatchPairChain = list[(str, str)]
+
 FILESET_KEYWORDS = ["id", "name", "contained_in", "includes", "encoding_formats"]
 
 RECORDSET_KEYWORDS = ["id", "name", "description", "fields"]
@@ -18,6 +22,73 @@ PANDAS_TO_CROISSANT_TYPES = {
     "string": mlc.DataType.TEXT,
     "category": mlc.DataType.TEXT,
 }
+
+
+def prioritized_match(
+        full_str: str,
+        tail_str: str,
+        chain_list: list[(MatchPairChain, Any)]
+    ) -> Any:
+    """
+    Perform a prioritized match on a series of options.
+
+    For each pair in each chain list element, the first
+    element will be compared for an exact match to full_str
+    and the second element will be checked to see if tail_str
+    ends with that element.  If a match is found, the value
+    associated with that MatchPairChain is returned.
+
+    First, all chains in chain_list are traversed, checking
+    all pairs for which neither element of the pair is None.
+    
+    Then all chains are traversed, checking all pairs
+    for which the first element is not None and the second
+    element is None, and a match on the first element alone
+    constitutes a successful match.  Thus a second element
+    of None is treated as a wildcard.
+
+    Then all chains are traversed, checking all pairs
+    for which the first element is None and the second
+    element is not None, and a match on the second element
+    alone constitutes a successful match.  Thus a first
+    element of None is treated as a wildcard.
+
+    Finally, all chains are traversed, checking for pairs
+    in which both elements are None.  The function returns
+    the first value associated with such a pair.  This
+    value thus serves as a default result
+
+    If all these traversals have been completed with no
+    match condition found, the function returns None.
+    """
+    for match_chain, target in chain_list:
+        for full_key, tail_key in match_chain:
+            if (
+                full_key is not None and tail_key is not None
+                and full_key == full_str
+                and tail_str.endswith(tail_key)
+            ):
+                return target
+    for match_chain, target in chain_list:
+        for full_key, tail_key in match_chain:
+            if (
+                full_key is not None and tail_key is None
+                and full_key == full_str
+            ):
+                return target
+    for match_chain, target in chain_list:
+        for full_key, tail_key in match_chain:
+            if (
+                full_key is None and tail_key is not None
+                and tail_str.endswith(tail_key)
+            ):
+                return target
+    for match_chain, target in chain_list:
+        for full_key, tail_key in match_chain:
+            if full_key is None and tail_key is None:
+                return target
+
+    return None
 
 
 def safe_id(base: str, key: str | None = None) -> str:

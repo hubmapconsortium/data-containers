@@ -16,6 +16,7 @@ from .mudata_tools import mudata_detector
 from .utils import (
     get_sha256_from_url,
     rel_path_to_id,
+    prioritized_match
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -297,13 +298,9 @@ class CroissantWrapper:
         path_ext = Path(file_info["rel_path"]).suffix
         LOGGER.debug(f"EDAM lookup {file_info.get('edam_term')} <{path_ext}>")
         if edam := file_info.get("edam_term"):
-            if (edam, path_ext) in EDAM_INFO:
-                args["encoding_formats"] = [EDAM_INFO[(edam, path_ext)]["mime"]]
-            elif (edam, None) in EDAM_INFO:
-                args["encoding_formats"] = [EDAM_INFO[(edam, None)]["mime"]]
-            elif (None, path_ext) in EDAM_INFO:
-                args["encoding_formats"] = [EDAM_INFO[(None, path_ext)]["mime"]]
-            else:
+            pair_val_chains = [([key], val["mime"]) for key, val in EDAM_INFO.items()]
+            args["encoding_formats"] = [prioritized_match(edam, path_ext, pair_val_chains)]
+            if args["encoding_formats"] is None:
                 LOGGER.warning(f"Unknown EDAM format {edam} for {pformat(file_info)}")
                 args["encoding_formats"] = ["application/octet-stream"]
         else:
