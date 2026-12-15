@@ -13,11 +13,7 @@ from .api_calls import asset_url, entity_iri, fetch_entity_info, maybe_localize
 from .edam_tables import EDAM_INFO
 from .extractors import WrappedEntity
 from .mudata_tools import mudata_detector
-from .utils import (
-    get_sha256_from_url,
-    rel_path_to_id,
-    prioritized_match
-)
+from .utils import get_sha256_from_url, prioritized_match, rel_path_to_id
 
 LOGGER = logging.getLogger(__name__)
 
@@ -299,7 +295,9 @@ class CroissantWrapper:
         LOGGER.debug(f"EDAM lookup {file_info.get('edam_term')} <{path_ext}>")
         if edam := file_info.get("edam_term"):
             pair_val_chains = [([key], val["mime"]) for key, val in EDAM_INFO.items()]
-            args["encoding_formats"] = [prioritized_match(edam, path_ext, pair_val_chains)]
+            args["encoding_formats"] = [
+                prioritized_match(edam, path_ext, pair_val_chains)
+            ]
             if args["encoding_formats"] is None:
                 LOGGER.warning(f"Unknown EDAM format {edam} for {pformat(file_info)}")
                 args["encoding_formats"] = ["application/octet-stream"]

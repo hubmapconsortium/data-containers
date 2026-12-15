@@ -5,13 +5,10 @@ import re
 from pprint import pformat
 from typing import Any
 
-import dask.array as da
 import mlcroissant as mlc
 import muon as mu
 import pandas as pd
-from fsspec.implementations.asyn_wrapper import AsyncFileSystemWrapper
 from fsspec.implementations.http import HTTPFileSystem
-from fsspec.implementations.zip import ZipFileSystem
 
 from .api_calls import asset_url, maybe_localize
 from .utils import FILESET_KEYWORDS, PANDAS_TO_CROISSANT_TYPES, rel_path_to_id, safe_id

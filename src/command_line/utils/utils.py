@@ -1,10 +1,9 @@
 """Provide small utility calls."""
 import hashlib
+from typing import Any
 
 import mlcroissant as mlc
 import requests
-
-from typing import Any
 
 MatchPairChain = list[(str, str)]
 
@@ -25,10 +24,8 @@ PANDAS_TO_CROISSANT_TYPES = {
 
 
 def prioritized_match(
-        full_str: str,
-        tail_str: str,
-        chain_list: list[(MatchPairChain, Any)]
-    ) -> Any:
+    full_str: str, tail_str: str, chain_list: list[(MatchPairChain, Any)]
+) -> Any:
     """
     Perform a prioritized match on a series of options.
 
@@ -40,7 +37,7 @@ def prioritized_match(
 
     First, all chains in chain_list are traversed, checking
     all pairs for which neither element of the pair is None.
-    
+
     Then all chains are traversed, checking all pairs
     for which the first element is not None and the second
     element is None, and a match on the first element alone
@@ -64,22 +61,21 @@ def prioritized_match(
     for match_chain, target in chain_list:
         for full_key, tail_key in match_chain:
             if (
-                full_key is not None and tail_key is not None
+                full_key is not None
+                and tail_key is not None
                 and full_key == full_str
                 and tail_str.endswith(tail_key)
             ):
                 return target
     for match_chain, target in chain_list:
         for full_key, tail_key in match_chain:
-            if (
-                full_key is not None and tail_key is None
-                and full_key == full_str
-            ):
+            if full_key is not None and tail_key is None and full_key == full_str:
                 return target
     for match_chain, target in chain_list:
         for full_key, tail_key in match_chain:
             if (
-                full_key is None and tail_key is not None
+                full_key is None
+                and tail_key is not None
                 and tail_str.endswith(tail_key)
             ):
                 return target
@@ -110,9 +106,7 @@ def rel_path_to_id(rel_path: str) -> str:
 
 
 def get_sha256_from_url(url: str, chunk_size: int | None = None) -> str:
-    """
-    Given a file URL, return the sha256 of the file.
-    """
+    """Given a file URL, return the sha256 of the file."""
     hash = hashlib.sha256()
     if url.startswith("file://"):
         chunk_size = chunk_size or 16 * 1024 * 1024

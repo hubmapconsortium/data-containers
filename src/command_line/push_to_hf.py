@@ -78,10 +78,7 @@ def data_from_filesets(
             (ANNDATA_MATCH_PAIRS, open_anndata),
             (MUDATA_MATCH_PAIRS, open_mudata),
         ]
-        access_func = prioritized_match(
-            encoding_format, content_url,
-            match_test_chain
-        )
+        access_func = prioritized_match(encoding_format, content_url, match_test_chain)
         if access_func:
             rslt[fs_id] = access_func(content_url, include_str)
             LOGGER.info(
