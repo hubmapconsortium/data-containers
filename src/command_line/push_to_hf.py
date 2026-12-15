@@ -20,15 +20,13 @@ from datasets import Dataset
 from huggingface_hub import HfApi
 from jsonpath_ng import parse
 from muon import MuData
-
 from utils.anndata_tools import ANNDATA_MATCH_PAIRS, open_anndata
-from utils.mudata_tools import MUDATA_MATCH_PAIRS, open_mudata
 from utils.api_calls import LOCAL_DATA_BASE_PATH, maybe_localize
 from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
 )
-from utils.mudata_tools import MUDATA_ENCODINGS, open_mudata
+from utils.mudata_tools import MUDATA_ENCODINGS, MUDATA_MATCH_PAIRS, open_mudata
 
 DataSource = Union[AnnData, MuData]
 
@@ -77,7 +75,7 @@ def data_from_filesets(
         include_str = file_set.get("includes")
         match_test_chain = [
             (ANNDATA_MATCH_PAIRS, open_anndata),
-            (MUDATA_MATCH_PAIRS, open_mudata)
+            (MUDATA_MATCH_PAIRS, open_mudata),
         ]
         access_func = None
         # Order of operations matters here
@@ -98,7 +96,9 @@ def data_from_filesets(
                     access_func = func
         if access_func:
             rslt[fs_id] = access_func(content_url, include_str)
-            LOGGER.info(f"successfully accessed {type(rslt[fs_id]).__name__} from fileset {fs_id}")
+            LOGGER.info(
+                f"successfully accessed {type(rslt[fs_id]).__name__} from fileset {fs_id}"
+            )
         else:
             LOGGER.error(
                 f"Unrecognized encodingFormat {encoding_format} for fileset {fs_id}"
@@ -293,11 +293,12 @@ def id_to_name_hint(id_str: str) -> str:
         "raw",
         "secondary_analysis",
         "scvelo_annotated",
+        "atac",
         "cell_by_gene",
         "cell_by_bin",
         "rna",
         "atac_cbg",
-        "atac_cbb"
+        "atac_cbb",
     ]:
         if key in id_str:
             elts.append(key)

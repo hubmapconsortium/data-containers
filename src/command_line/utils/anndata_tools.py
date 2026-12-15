@@ -17,10 +17,7 @@ from fsspec.implementations.http import HTTPFileSystem
 from fsspec.implementations.zip import ZipFileSystem
 
 from .api_calls import asset_url, maybe_localize
-from .utils import (
-    FILESET_KEYWORDS, rel_path_to_id, safe_id,
-    PANDAS_TO_CROISSANT_TYPES
-)
+from .utils import FILESET_KEYWORDS, PANDAS_TO_CROISSANT_TYPES, rel_path_to_id, safe_id
 
 LOGGER = logging.getLogger(__name__)
 

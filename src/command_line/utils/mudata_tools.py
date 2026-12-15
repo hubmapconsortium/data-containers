@@ -14,10 +14,7 @@ from fsspec.implementations.http import HTTPFileSystem
 from fsspec.implementations.zip import ZipFileSystem
 
 from .api_calls import asset_url, maybe_localize
-from .utils import (
-    FILESET_KEYWORDS, rel_path_to_id, safe_id,
-    PANDAS_TO_CROISSANT_TYPES
-)
+from .utils import FILESET_KEYWORDS, PANDAS_TO_CROISSANT_TYPES, rel_path_to_id, safe_id
 
 LOGGER = logging.getLogger(__name__)
 
@@ -70,17 +67,20 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
             name="cell_id",
             data_types=[mlc.DataType.TEXT],
             source=mlc.Source(
-                file_set=id_base, extract=mlc.Extract(json_path=f"$.mod.{modality}.obs.index")
+                file_set=id_base,
+                extract=mlc.Extract(json_path=f"$.mod.{modality}.obs.index"),
             ),
         )
         row_field_dict[modality] = row_field
         field_list = [row_field]
-        row_index_rsl.append({
-            "id": safe_id(id_base, f"/{modality}/cell-id-index"),
-            "name": "cell-id-index",
-            "description": "individual cell ids",
-            "fields": field_list,
-        })
+        row_index_rsl.append(
+            {
+                "id": safe_id(id_base, f"/{modality}/cell-id-index"),
+                "name": "cell-id-index",
+                "description": "individual cell ids",
+                "fields": field_list,
+            }
+        )
 
     # Build the column index RecordSet
     col_index_rsl = []
@@ -91,17 +91,20 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
             name="channel_id",
             data_types=[mlc.DataType.TEXT],
             source=mlc.Source(
-                file_set=id_base, extract=mlc.Extract(json_path=f"$.mod.{modality}.var.index")
+                file_set=id_base,
+                extract=mlc.Extract(json_path=f"$.mod.{modality}.var.index"),
             ),
         )
         col_field_dict[modality] = col_field
         field_list = [col_field]
-        col_index_rsl.append({
-            "id": safe_id(id_base, f"/{modality}/channel-index"),
-            "name": "channel-index",
-            "description": "individual channel ids",
-            "fields": field_list,
-        })
+        col_index_rsl.append(
+            {
+                "id": safe_id(id_base, f"/{modality}/channel-index"),
+                "name": "channel-index",
+                "description": "individual channel ids",
+                "fields": field_list,
+            }
+        )
 
     # Build the RecordSet for X, referencing the indices
     X_rsl = []
@@ -114,7 +117,8 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
                 "is_array": True,
                 "array_shape": f"{X_shape[modality][0]},{X_shape[modality][1]}",
                 "source": mlc.Source(
-                    file_set=id_base, extract=mlc.Extract(json_path=f"$.mod.{modality}.X")
+                    file_set=id_base,
+                    extract=mlc.Extract(json_path=f"$.mod.{modality}.X"),
                 ),
             },
             {
@@ -133,12 +137,14 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
             },
         ]
         field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
-        X_rsl.append({
-            "id": safe_id(id_base, f"{modality}/expression-matrix-records"),
-            "name": "expression-matrix-records",
-            "description": "expression data matrix",
-            "fields": field_list,
-        })
+        X_rsl.append(
+            {
+                "id": safe_id(id_base, f"{modality}/expression-matrix-records"),
+                "name": "expression-matrix-records",
+                "description": "expression data matrix",
+                "fields": field_list,
+            }
+        )
 
     # Build the Record of fields representing the obs data, if any
     obs_rsl = []
@@ -154,7 +160,9 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
                             "data_types": [cr_dtype],
                             "source": mlc.Source(
                                 file_set=id_base,
-                                extract=mlc.Extract(json_path=f"$.mod.{modality}.obs.'{col}'"),
+                                extract=mlc.Extract(
+                                    json_path=f"$.mod.{modality}.obs.'{col}'"
+                                ),
                             ),
                         }
                     )
@@ -172,12 +180,14 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
                 },
             )
             field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
-            obs_rsl.append({
-                "id": safe_id(id_base, f"/{modality}/cells-obs"),
-                "name": "cells-obs",
-                "description": "individual cells obs data",
-                "fields": field_list,
-            })
+            obs_rsl.append(
+                {
+                    "id": safe_id(id_base, f"/{modality}/cells-obs"),
+                    "name": "cells-obs",
+                    "description": "individual cells obs data",
+                    "fields": field_list,
+                }
+            )
         else:
             obs_rsl.append(None)
 
@@ -195,7 +205,9 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
                             "data_types": [cr_dtype],
                             "source": mlc.Source(
                                 file_set=id_base,
-                                extract=mlc.Extract(json_path=f"$.mod.{modality}.var.'{col}'"),
+                                extract=mlc.Extract(
+                                    json_path=f"$.mod.{modality}.var.'{col}'"
+                                ),
                             ),
                         }
                     )
@@ -206,20 +218,21 @@ def mudata_rs_func(rs_info: dict) -> list[dict]:
             field_list.append(
                 {
                     "id": safe_id(id_base, f"/{modality}/var-cols"),
-                    "name": "var-cols"
-                    "",
+                    "name": "var-cols" "",
                     "description": "attribute matrix rows",
                     "data_types": [mlc.DataType.TEXT],
                     "references": mlc.Source(field=col_field_dict[modality].id),
                 },
             )
             field_list = [mlc.Field(**elt) for elt in field_list]  # convert to fields
-            var_rsl.append({
-                "id": safe_id(id_base, f"/{modality}/cells-var"),
-                "name": "cells-var",
-                "description": "individual cells var data",
-                "fields": field_list,
-            })
+            var_rsl.append(
+                {
+                    "id": safe_id(id_base, f"/{modality}/cells-var"),
+                    "name": "cells-var",
+                    "description": "individual cells var data",
+                    "fields": field_list,
+                }
+            )
         else:
             var_rsl.append(None)
 
@@ -244,7 +257,8 @@ def test_element_not_empty(key: str, elem: Any, label="") -> None:
     elif isinstance(elem, dict):
         if elem:
             LOGGER.warning(
-                f"mudata element {label}{key} (a dict)" " was detected but not translated"
+                f"mudata element {label}{key} (a dict)"
+                " was detected but not translated"
             )
             LOGGER.debug(f" {label}:{key} value:\n{pformat(elem)}")
     else:
@@ -301,12 +315,13 @@ def mudata_detector(
                 elem = _get_part(mudata[modality], elt)
                 test_element_not_empty(elt, elem, label=f"{modality}:")
 
-        obs_dtypes = {key : obs_elem[key].dtypes for key in modalities}
+        obs_dtypes = {key: obs_elem[key].dtypes for key in modalities}
         obs_index = {key: obs_elem[key].index for key in modalities}
-        var_dtypes = {key : var_elem[key].dtypes for key in modalities}
+        var_dtypes = {key: var_elem[key].dtypes for key in modalities}
         var_index = {key: var_elem[key].index for key in modalities}
-        X_shape = {key: (obs_elem[key].shape[0], var_elem[key].shape[0])
-                   for key in modalities}
+        X_shape = {
+            key: (obs_elem[key].shape[0], var_elem[key].shape[0]) for key in modalities
+        }
         return {
             "id": safe_id(f"mudata-dir-{anchor_id}"),
             "name": f"mudata_directory-{anchor_id}",
@@ -320,7 +335,7 @@ def mudata_detector(
             "obs_index": obs_index,
             "var_dtypes": var_dtypes,
             "var_index": var_index,
-            "X_shape": X_shape
+            "X_shape": X_shape,
         }
     else:
         return None

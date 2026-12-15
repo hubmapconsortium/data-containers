@@ -9,10 +9,7 @@ import mlcroissant as mlc
 import networkx as nx
 
 from .anndata_tools import anndata_detector
-from .api_calls import (
-    asset_url, entity_iri, fetch_entity_info,
-    maybe_localize
-)
+from .api_calls import asset_url, entity_iri, fetch_entity_info, maybe_localize
 from .edam_tables import EDAM_INFO
 from .extractors import WrappedEntity
 from .mudata_tools import mudata_detector
@@ -281,8 +278,13 @@ class CroissantWrapper:
         self.version = None
         self.keywords = None
 
-    def add_file(self, ds_uuid: str, file_info: dict, file_blk: dict | None,
-                 try_local: bool=False) -> None:
+    def add_file(
+        self,
+        ds_uuid: str,
+        file_info: dict,
+        file_blk: dict | None,
+        try_local: bool = False,
+    ) -> None:
         """Define and describe a single file in the dataset."""
         LOGGER.debug(f"file_info is:\n{pformat(file_info)}")
         args = {

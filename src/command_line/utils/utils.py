@@ -1,8 +1,8 @@
 """Provide small utility calls."""
 import hashlib
-import requests
 
 import mlcroissant as mlc
+import requests
 
 FILESET_KEYWORDS = ["id", "name", "contained_in", "includes", "encoding_formats"]
 
@@ -44,8 +44,8 @@ def get_sha256_from_url(url: str, chunk_size: int | None = None) -> str:
     """
     hash = hashlib.sha256()
     if url.startswith("file://"):
-        chunk_size = chunk_size or 16*1024*1024
-        with open(url[len("file://"):], "rb") as fl:
+        chunk_size = chunk_size or 16 * 1024 * 1024
+        with open(url[len("file://") :], "rb") as fl:
             for chunk in iter(lambda: fl.read(chunk_size), b""):
                 hash.update(chunk)
     else:
