@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from pprint import pformat
 from string import Template
-from typing import Any
+from typing import Any, Union
 from zipfile import ZipFile
 
 import mlcroissant as mlc
@@ -19,12 +19,17 @@ from anndata import AnnData
 from datasets import Dataset
 from huggingface_hub import HfApi
 from jsonpath_ng import parse
-from utils.anndata_tools import ANNDATA_ENCODINGS, open_anndata
+from muon import MuData
+from utils.anndata_tools import ANNDATA_MATCH_PAIRS, open_anndata
 from utils.api_calls import LOCAL_DATA_BASE_PATH, maybe_localize
 from utils.dataframe_factories import (
     ExpressionMatrixDataFrameFactory,
     SeriesListDataFrameFactory,
 )
+from utils.mudata_tools import MUDATA_MATCH_PAIRS, open_mudata
+from utils.utils import prioritized_match
+
+DataSource = Union[AnnData, MuData]
 
 logging.basicConfig(
     level=logging.INFO,
@@ -51,9 +56,9 @@ FACTORY_TYPES = [
 ]
 
 
-def adata_from_filesets(
+def data_from_filesets(
     ds_json: dict[str, Any], try_local: bool = False
-) -> dict[str, AnnData]:
+) -> dict[str, DataSource]:
     """Build AnnData objects for all filesets."""
     rslt = {}
     for file_set in [
@@ -69,12 +74,20 @@ def adata_from_filesets(
         if try_local:
             content_url = maybe_localize(content_url)
         include_str = file_set.get("includes")
-        if encoding_format in ANNDATA_ENCODINGS:
-            rslt[fs_id] = open_anndata(content_url, include_str)
-            LOGGER.info(f"successfully accessed anndata from fileset {fs_id}")
+        match_test_chain = [
+            (ANNDATA_MATCH_PAIRS, open_anndata),
+            (MUDATA_MATCH_PAIRS, open_mudata),
+        ]
+        access_func = prioritized_match(encoding_format, content_url, match_test_chain)
+        if access_func:
+            rslt[fs_id] = access_func(content_url, include_str)
+            LOGGER.info(
+                f"successfully accessed {type(rslt[fs_id]).__name__} from fileset {fs_id}"
+            )
         else:
             LOGGER.error(
                 f"Unrecognized encodingFormat {encoding_format} for fileset {fs_id}"
+                f" at url {content_url}"
             )
     return rslt
 
@@ -260,15 +273,26 @@ def id_to_name_hint(id_str: str) -> str:
     descriptions.  This routine is a hack specific to HuBMAP datasets to
     help distinguish the RecordSets derived from these files.
     """
+    elts = []
     for key in [
+        "raw",
         "secondary_analysis",
         "scvelo_annotated",
+        "atac",
         "cell_by_gene",
         "cell_by_bin",
+        "rna",
+        "cbg",
+        "cbb",
     ]:
         if key in id_str:
-            return key
-    return ""
+            elts.append(key)
+    if elts:
+        rslt = "-".join(elts)
+    else:
+        rslt = ""
+    LOGGER.debug(f"name hint {id_str} -> {rslt}")
+    return rslt
 
 
 def elision_test(df: pd.DataFrame, config_name: str) -> bool:
@@ -320,13 +344,14 @@ def main() -> None:
         logging.getLogger("utils.anndata_tools").setLevel(logging.DEBUG)
         logging.getLogger("utils.croissant_wrapper").setLevel(logging.DEBUG)
         logging.getLogger("utils.dataframe_factories").setLevel(logging.DEBUG)
+        logging.getLogger("utils.mudata_tools").setLevel(logging.DEBUG)
 
     ds_json = read_croissant_json(target_crate)
 
     base_name = ds_json["schema:name"]
     repo_id = f"HuBMAP/{base_name}"
 
-    fileset_d = adata_from_filesets(ds_json, try_local)
+    fileset_d = data_from_filesets(ds_json, try_local)
     all_fields_d = collect_fields(ds_json)
     all_field_values_d = collect_field_values(all_fields_d, fileset_d)
     resolve_references(all_fields_d, all_field_values_d)

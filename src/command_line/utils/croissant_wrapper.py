@@ -9,13 +9,11 @@ import mlcroissant as mlc
 import networkx as nx
 
 from .anndata_tools import anndata_detector
-from .api_calls import asset_url, entity_iri, fetch_entity_info
+from .api_calls import asset_url, entity_iri, fetch_entity_info, maybe_localize
 from .edam_tables import EDAM_INFO
 from .extractors import WrappedEntity
-from .utils import (
-    get_sha256_from_url,
-    rel_path_to_id,
-)
+from .mudata_tools import mudata_detector
+from .utils import get_sha256_from_url, prioritized_match, rel_path_to_id
 
 LOGGER = logging.getLogger(__name__)
 
@@ -24,8 +22,9 @@ def detect_recordset_root(
     ds_uuid: str, rel_path: str, try_local: bool = False
 ) -> dict | None:
     """If rel_path is a fileset root, return appropriate RecordSet info."""
-    if rslt := anndata_detector(ds_uuid, rel_path, try_local):
-        return rslt
+    for detector in [anndata_detector, mudata_detector]:
+        if rslt := detector(ds_uuid, rel_path, try_local):
+            return rslt
     return None
 
 
@@ -276,7 +275,13 @@ class CroissantWrapper:
         self.version = None
         self.keywords = None
 
-    def add_file(self, ds_uuid: str, file_info: dict, file_blk: dict | None) -> None:
+    def add_file(
+        self,
+        ds_uuid: str,
+        file_info: dict,
+        file_blk: dict | None,
+        try_local: bool = False,
+    ) -> None:
         """Define and describe a single file in the dataset."""
         LOGGER.debug(f"file_info is:\n{pformat(file_info)}")
         args = {
@@ -289,13 +294,11 @@ class CroissantWrapper:
         path_ext = Path(file_info["rel_path"]).suffix
         LOGGER.debug(f"EDAM lookup {file_info.get('edam_term')} <{path_ext}>")
         if edam := file_info.get("edam_term"):
-            if (edam, path_ext) in EDAM_INFO:
-                args["encoding_formats"] = [EDAM_INFO[(edam, path_ext)]["mime"]]
-            elif (edam, None) in EDAM_INFO:
-                args["encoding_formats"] = [EDAM_INFO[(edam, None)]["mime"]]
-            elif (None, path_ext) in EDAM_INFO:
-                args["encoding_formats"] = [EDAM_INFO[(None, path_ext)]["mime"]]
-            else:
+            pair_val_chains = [([key], val["mime"]) for key, val in EDAM_INFO.items()]
+            args["encoding_formats"] = [
+                prioritized_match(edam, path_ext, pair_val_chains)
+            ]
+            if args["encoding_formats"] is None:
                 LOGGER.warning(f"Unknown EDAM format {edam} for {pformat(file_info)}")
                 args["encoding_formats"] = ["application/octet-stream"]
         else:
@@ -303,7 +306,10 @@ class CroissantWrapper:
         if file_blk:
             args["sha256"] = file_blk["sha256_checksum"]
         else:
-            args["sha256"] = get_sha256_from_url(args["content_url"])
+            file_url = args["content_url"]
+            if try_local:
+                file_url = maybe_localize(file_url)
+            args["sha256"] = get_sha256_from_url(file_url)
         LOGGER.info(f"args for {file_info['rel_path']} FileObj:\n{pformat(args)}")
         self.file_objects.append(mlc.FileObject(**args))
 

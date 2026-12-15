@@ -16,3 +16,4 @@ zarr>=3
 anndata>=0.12.19
 aiohttp>=3.14.0
 dask>=2026.8.0
+muon>=0.1.9
