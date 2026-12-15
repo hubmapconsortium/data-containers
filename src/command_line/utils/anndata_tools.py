@@ -16,14 +16,14 @@ from fsspec.implementations.asyn_wrapper import AsyncFileSystemWrapper
 from fsspec.implementations.http import HTTPFileSystem
 from fsspec.implementations.zip import ZipFileSystem
 
-from .api_calls import asset_url
+from .api_calls import asset_url, maybe_localize
 from .utils import FILESET_KEYWORDS, rel_path_to_id, safe_id
 
 LOGGER = logging.getLogger(__name__)
 
 ANNDATA_ENCODINGS = ["application/x-zarr", "application/x-h5ad"]
 
-ANNDATA_ZARR_RE = re.compile(r"(anndata-zarr/.*anndata.zarr)(/.zgroup)")
+ANNDATA_ZARR_RE = re.compile(r"(anndata-zarr/.*anndata.zarr/.zgroup)")
 ANNDATA_ZARR_ZIP_RE = re.compile(r"(anndata-zarr/.*anndata.zarr.zip)")
 ANNDATA_H5AD_RE = re.compile(r"([^/]*\.h5ad)")
 
@@ -59,17 +59,22 @@ class SafeZipFileSystem(ZipFileSystem):
 
 
 def open_zip_zarr_store(url, token=None):
-    """Open a remote zipped zarr file via URL."""
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    fs = SafeZipFileSystem(
-        fo=url,
-        target_protocol="https",  # NOT remote_protocol/remote_options: silently ignored
-        target_options={"client_kwargs": {"headers": headers}},
-    )
-    # zarr 3's FsspecStore needs an async filesystem; ZipFileSystem is sync.
-    store = zarr.storage.FsspecStore(
-        AsyncFileSystemWrapper(fs, asynchronous=True), read_only=True
-    )
+    """Open a local or remote zipped zarr file via URL."""
+    if url.startswith(("http://", "https://")):
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        fs = SafeZipFileSystem(
+            fo=url,
+            target_protocol="https",  # NOT remote_protocol/remote_options: silently ignored
+            target_options={"client_kwargs": {"headers": headers}},
+        )
+        # zarr 3's FsspecStore needs an async filesystem; ZipFileSystem is sync.
+        store = zarr.storage.FsspecStore(
+            AsyncFileSystemWrapper(fs, asynchronous=True), read_only=True
+        )
+    elif url.startswith("file://"):
+        store = zarr.storage.ZipStore(url[len("file://") :])
+    else:
+        raise RuntimeError("Unsupported URL type {url}")
     return store
 
 
@@ -96,13 +101,18 @@ def read_dask(store: StorageType) -> AnnData:
 
 def open_h5ad(url: str, auth_tok: str | None = None) -> AnnData:
     """Open an AnnData resource stored as an H5AD file."""
-    headers = {"Authorization": f"Bearer {auth_tok}"} if auth_tok else {}
-    fs = HTTPFileSystem(
-        headers=headers,
-        block_size=1024 * 1024,
-        # asynchronous=True
-    )
-    return read_h5ad(fs.open(url, mode="rb"))
+    if url.startswith(("http://", "https://")):
+        headers = {"Authorization": f"Bearer {auth_tok}"} if auth_tok else {}
+        fs = HTTPFileSystem(
+            headers=headers,
+            block_size=1024 * 1024,
+            # asynchronous=True
+        )
+        return read_h5ad(fs.open(url, mode="rb"))
+    elif url.startswith("file://"):
+        return read_h5ad(url[len("file://") :])
+    else:
+        raise RuntimeError("Unsupported URL type {url}")
 
 
 def anndata_fs_func(fs_info: dict) -> dict:
@@ -298,7 +308,17 @@ def test_element_not_empty(key: str, elem: Any) -> None:
             )
 
 
-def anndata_detector(ds_uuid: str, rel_path: str) -> dict | None:
+def _get_part(obj: AnnData | dict, target: str) -> AnnData | dict:
+    """Works for both an AnnData object and a dict."""
+    if hasattr(obj, target):
+        return getattr(obj, target)
+    else:
+        return obj[target]
+
+
+def anndata_detector(
+    ds_uuid: str, rel_path: str, try_local: bool = False
+) -> dict | None:
     """If rel_path is an anndata root, return appropriate RecordSet info."""
     re_match_fs = ANNDATA_ZARR_RE.match(rel_path)
     re_match_zip = ANNDATA_ZARR_ZIP_RE.match(rel_path)
@@ -309,67 +329,29 @@ def anndata_detector(ds_uuid: str, rel_path: str) -> dict | None:
         # be used to derive the RecordSets
         anchor_id = rel_path_to_id(re_match_any.group(1))
         url = asset_url(ds_uuid, anchor_id)
-        auth_tok = os.environ["AUTH_TOK"]
+        if try_local:
+            url = maybe_localize(url)
         if re_match_fs:
             enc_format = "application/x-zarr"
-            obs_store = zarr.open(
-                url,
-                mode="r",
-                use_consolidated=False,
-                path="obs",
-                storage_options={"headers": {"Authorization": f"Bearer {auth_tok}"}},
-            )
-            obs_elem = read_elem(obs_store)
-            var_store = zarr.open(
-                url,
-                mode="r",
-                use_consolidated=False,
-                path="var",
-                storage_options={"headers": {"Authorization": f"Bearer {auth_tok}"}},
-            )
-            var_elem = read_elem(var_store)
             include_str = "../**/*"
-            # We have no examples of the following, but they may be info we
-            # ultimately want to capture
-            for elt in ["varm", "varp", "obsm", "obsp", "uns"]:
-                store = zarr.open(
-                    url,
-                    mode="r",
-                    use_consolidated=False,
-                    path=elt,
-                    storage_options={
-                        "headers": {"Authorization": f"Bearer {auth_tok}"}
-                    },
-                )
-                elem = read_elem(store)
-                test_element_not_empty(elt, elem)
         elif re_match_zip:
             enc_format = "application/x-zarr"
-            store = open_zip_zarr_store(url, token=auth_tok)
-            group = zarr.open_group(store, mode="r", use_consolidated=False)
-            obs_elem = read_elem(group["obs"])
-            var_elem = read_elem(group["var"])
-            include_str = "*/*"
-            # We have no examples of the following, but they may be info we
-            # ultimately want to capture
-            for elt in ["varm", "varp", "obsm", "obsp", "uns"]:
-                if elt in group:
-                    elem = read_elem(group[elt])
-                    test_element_not_empty(elt, elem)
+            include_str = "**/*"
         elif re_match_h5ad:
             enc_format = "application/x-h5ad"
-            adata = open_h5ad(url, auth_tok=auth_tok)
-            obs_elem = adata.obs
-            var_elem = adata.var
             include_str = "*"
-            # We have no examples of the following, but they may be info we
-            # ultimately want to capture
-            for elt in ["varm", "varp", "obsm", "obsp", "uns"]:
-                if hasattr(adata, elt):
-                    elem = getattr(adata, elt)
-                    test_element_not_empty(elt, elem)
         else:
             raise RuntimeError("Internal Error opening remote anndata")
+
+        adata = open_anndata(url, include_str)
+
+        obs_elem = _get_part(adata, "obs")
+        var_elem = _get_part(adata, "var")
+        # We have no examples of the following, but they may be info we
+        # ultimately want to capture
+        for elt in ["varm", "varp", "obsm", "obsp", "uns"]:
+            elem = _get_part(adata, elt)
+            test_element_not_empty(elt, elem)
 
         obs_dtypes = obs_elem.dtypes
         obs_index = obs_elem.index
@@ -393,35 +375,42 @@ def anndata_detector(ds_uuid: str, rel_path: str) -> dict | None:
         return None
 
 
-def open_anndata(content_url: str, includes_str: str) -> AnnData:
+def open_anndata(
+    content_url: str,
+    include_str: str,
+) -> AnnData:
     """Open an AnnData store by URL."""
-    LOGGER.debug(f"Opening {content_url}")
+    LOGGER.debug(f"Opening {content_url} include_str={include_str}")
     auth_tok = os.environ["AUTH_TOK"]
+    if content_url.endswith("zarr/.zgroup"):
+        assert (
+            include_str == "../**/*"
+        ), f"Unexpected FileSet 'includes' value {include_str}"
+        offset = content_url.rfind("/")
+        base_url = content_url[:offset]
+        LOGGER.debug("Trimming suffix and recurring...")
+        return open_anndata(base_url, "**/*")
     if content_url.endswith("zarr.zip"):
         assert (
-            includes_str == "*/*"
-        ), f"Unexpected FileSet 'includes' value {includes_str}"
+            include_str == "**/*"
+        ), f"Unexpected FileSet 'includes' value {include_str}"
         store = zarr.open(
             open_zip_zarr_store(content_url, token=auth_tok),
             mode="r",
         )
         return read_dask(store)
-    elif content_url.endswith("zarr/.zgroup"):
+    elif content_url.endswith("zarr"):
         assert (
-            includes_str == "../**/*"
-        ), f"Unexpected FileSet 'includes' value {includes_str}"
-        offset = content_url.rfind("/")
-        base_url = content_url[:offset]
+            include_str == "**/*"
+        ), f"Unexpected FileSet 'includes' value {include_str}"
         store = zarr.open(
-            base_url,
+            content_url,
             mode="r",
             storage_options={"headers": {"Authorization": f"Bearer {auth_tok}"}},
         )
         return read_dask(store)
     elif content_url.endswith("h5ad"):
-        assert (
-            includes_str == "*"
-        ), f"Unexpected FileSet 'includes' value {includes_str}"
+        assert include_str == "*", f"Unexpected FileSet 'includes' value {include_str}"
         return open_h5ad(content_url, auth_tok=auth_tok)
     else:
         raise RuntimeError(f"Unexpected AnnData file type {content_url}")

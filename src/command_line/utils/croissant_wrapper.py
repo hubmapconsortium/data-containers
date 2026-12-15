@@ -20,9 +20,11 @@ from .utils import (
 LOGGER = logging.getLogger(__name__)
 
 
-def detect_recordset_root(ds_uuid: str, rel_path: str) -> dict | None:
+def detect_recordset_root(
+    ds_uuid: str, rel_path: str, try_local: bool = False
+) -> dict | None:
     """If rel_path is a fileset root, return appropriate RecordSet info."""
-    if rslt := anndata_detector(ds_uuid, rel_path):
+    if rslt := anndata_detector(ds_uuid, rel_path, try_local):
         return rslt
     return None
 

@@ -19,6 +19,7 @@ from rocrate.model import (
 from rocrate.rocrate import ROCrate
 from utils.api_calls import (
     HUBMAP_ORG_ENTITY,
+    LOCAL_DATA_BASE_PATH,
     asset_url,
     fetch_entity_info,
     fetch_uuid_files_info,
@@ -73,6 +74,7 @@ DEFAULT_INGEST_PIPELINE_URL = "https://github.com/hubmapconsortium/ingest-pipeli
 #   TARGET_ID = "HBM953.LMWQ.235"  # CODEX [cytokit + sprm] with zipped Zarr
 #   TARGET_ID = "HBM989.FSPK.593"  # snRNAseq [salmon]
 #   TARGET_ID = "HBM546.GJNP.882"  # CODEX with category data (QA)
+#   TARGET_ID = "HBM445.DGWX.599"  # ATACseq [SNAPatac]
 ###############
 
 
@@ -504,22 +506,32 @@ def main() -> None:
         help="Enable debug logging",
     )
     parser.add_argument(
-        "--include_all_files",
+        "--include-all-files",
         action="store_true",
         help="Include all files, even if some are not data product or qa resources",
+    )
+    parser.add_argument(
+        "--try-local-files",
+        action="store_true",
+        help=(
+            "When opening assets, check to see if a local version exists"
+            f"in {LOCAL_DATA_BASE_PATH} before loading via http"
+        ),
     )
     args = parser.parse_args()
     target_id = args.target_id
     outdir = args.outdir
     debug = args.debug
     include_all_files = args.include_all_files
+    try_local = args.try_local_files
 
     if debug:
         LOGGER.setLevel(logging.DEBUG)
         logging.getLogger("requests").setLevel(logging.DEBUG)
         logging.getLogger("urllib3").setLevel(logging.DEBUG)
-        logging.getLogger("api_calls").setLevel(logging.DEBUG)
-        logging.getLogger("croissant_wrapper").setLevel(logging.DEBUG)
+        logging.getLogger("utils.api_calls").setLevel(logging.DEBUG)
+        logging.getLogger("utils.croissant_wrapper").setLevel(logging.DEBUG)
+        logging.getLogger("utils.anndata_tools").setLevel(logging.DEBUG)
     ds_entity = WrappedEntity(fetch_entity_info(target_id))
 
     uuid_files = fetch_uuid_files_info(target_id)
@@ -591,7 +603,9 @@ def main() -> None:
     if "files" in ds_entity:
         # This is a derived dataset- include only data products and qa_qc files
         for fl in ds_entity["files"]:
-            recordset_args = detect_recordset_root(ds_entity["uuid"], fl["rel_path"])
+            recordset_args = detect_recordset_root(
+                ds_entity["uuid"], fl["rel_path"], try_local
+            )
             if (
                 fl.get("is_data_product", False)
                 or fl.get("is_qa_qc", False)
