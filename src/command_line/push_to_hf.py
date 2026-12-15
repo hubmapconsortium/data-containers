@@ -297,8 +297,8 @@ def id_to_name_hint(id_str: str) -> str:
         "cell_by_gene",
         "cell_by_bin",
         "rna",
-        "atac_cbg",
-        "atac_cbb",
+        "cbg",
+        "cbb",
     ]:
         if key in id_str:
             elts.append(key)
