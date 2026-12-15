@@ -288,15 +288,25 @@ def id_to_name_hint(id_str: str) -> str:
     descriptions.  This routine is a hack specific to HuBMAP datasets to
     help distinguish the RecordSets derived from these files.
     """
+    elts = []
     for key in [
+        "raw",
         "secondary_analysis",
         "scvelo_annotated",
         "cell_by_gene",
         "cell_by_bin",
+        "rna",
+        "atac_cbg",
+        "atac_cbb"
     ]:
         if key in id_str:
-            return key
-    return ""
+            elts.append(key)
+    if elts:
+        rslt = "-".join(elts)
+    else:
+        rslt = ""
+    LOGGER.debug(f"name hint {id_str} -> {rslt}")
+    return rslt
 
 
 def elision_test(df: pd.DataFrame, config_name: str) -> bool:
