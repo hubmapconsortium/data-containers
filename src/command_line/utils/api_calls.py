@@ -87,7 +87,7 @@ def fetch_uuid_files_info(target_id: str) -> dict[str, Any]:
         headers={"Authorization": f"Bearer {AUTH_TOK}"},
     )
     resp.raise_for_status()
-    # LOGGER.debug("UUID FILES first 10:\n%s", pformat(resp.json()[:10]))
+    LOGGER.debug("UUID FILES first 3:\n%s", pformat(resp.json()[:3]))
     return resp.json()
 
 

@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -28,7 +29,8 @@ def main():
     Receives args from test.sh but could also be invoked directly
     python tests/pytest_runner.py tests/test_fastq_validator_logic.py::TestFASTQValidatorLogic::test_fastq_groups_good --pdb
     """
-    plugins_path = Path(__file__).resolve().parent.parent / "src" / "ingest_validation_tests"
+    os.environ["AUTH_TOK"] = "dummytoken"
+    plugins_path = Path(__file__).resolve().parent.parent / "src" / "command_line"
     with add_path(str(plugins_path)):
         args = []
         for arg in sys.argv[1:]:
