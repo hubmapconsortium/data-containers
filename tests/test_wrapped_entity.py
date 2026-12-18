@@ -1,14 +1,9 @@
-from unittest.mock import Mock, patch, ANY
+from unittest.mock import patch, ANY
 
-import json
-import re
-from pathlib import Path
-from pprint import pprint
+from helpers import get_from_test_data
 
 from utils.extractors import WrappedEntity
 from utils.api_calls import fetch_entity_info, ENTITY_API
-
-ENTITY_RE = re.compile(f"({ENTITY_API}/entities/(.*))")
 
 ANCESTOR_SUMMARY = [
     {'entity_type': 'Dataset', 'hubmap_id': 'HBM465.BPDW.356'},
@@ -42,28 +37,9 @@ KEYWORDS = [
     'HuBMAP'
 ]
 
-def entity_test_data(fname: str) -> dict:
-    data_path = Path(__file__).parent / "data" / "entity_api" / f"{fname}.json"
-    with open(data_path) as fl:
-        rslt = json.load(fl)
-    return rslt
-
-
-def get_from_test_data(url: str, **kwargs) -> Mock:
-    mock_response = Mock()
-    match = ENTITY_RE.match(url)
-    assert match
-    blob = entity_test_data(match.group(2))
-    mock_response.json.return_value = blob
-    return mock_response
-
 
 @patch("utils.api_calls.requests.get", side_effect=get_from_test_data)
 def test_wrapped_entity(mock_get):
-    # mock_response = Mock()
-    # mock_response.json.return_value = entity_test_data("HBM465.BPDW.356")
-    # mock_get.return_value = mock_response
-
     ds_json = fetch_entity_info("HBM465.BPDW.356")
     mock_get.assert_called_once_with(
         ENTITY_API + "/entities/HBM465.BPDW.356",
