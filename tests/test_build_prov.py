@@ -83,9 +83,10 @@ PROVENANCE = {'prov:wasDerivedFrom': {'@id': 'https://doi.org/10.35079/HBM492.RG
 
 
 def test_build_prov(mock_get):
-    ds_json = fetch_entity_info("HBM465.BPDW.356")
+    hubmap_id = "HBM465.BPDW.356"
+    ds_json = fetch_entity_info(hubmap_id)
     mock_get.assert_called_once_with(
-        ENTITY_API + "/entities/HBM465.BPDW.356",
+        ENTITY_API + f"/entities/{hubmap_id}",
         headers=ANY
     )
     wrapped_entity = WrappedEntity(ds_json)

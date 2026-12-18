@@ -3,7 +3,12 @@ from unittest.mock import patch, ANY
 from helpers import get_from_test_data
 
 from utils.extractors import WrappedEntity
-from utils.api_calls import fetch_entity_info, ENTITY_API
+from utils.api_calls import (
+    fetch_entity_info,
+    fetch_uuid_files_info,
+    ENTITY_API,
+    UUID_API
+)
 
 ANCESTOR_SUMMARY = [
     {'entity_type': 'Dataset', 'hubmap_id': 'HBM465.BPDW.356'},
@@ -37,12 +42,15 @@ KEYWORDS = [
     'HuBMAP'
 ]
 
+FILES = []
+
 
 @patch("utils.api_calls.requests.get", side_effect=get_from_test_data)
 def test_wrapped_entity(mock_get):
-    ds_json = fetch_entity_info("HBM465.BPDW.356")
+    hubmap_id = "HBM465.BPDW.356"
+    ds_json = fetch_entity_info(hubmap_id)
     mock_get.assert_called_once_with(
-        ENTITY_API + "/entities/HBM465.BPDW.356",
+        ENTITY_API + f"/entities/{hubmap_id}",
         headers=ANY
     )
     wrapped_entity = WrappedEntity(ds_json)
@@ -56,4 +64,6 @@ def test_wrapped_entity(mock_get):
         for elt in wrapped_entity.list_ancestors()
     ]
     assert list(la) == ANCESTOR_SUMMARY
+    files_info = fetch_uuid_files_info(hubmap_id)
+    assert files_info == FILES
 
