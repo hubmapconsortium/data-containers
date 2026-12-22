@@ -1,15 +1,8 @@
-from unittest.mock import Mock, patch, ANY
-
-import json
-import re
-from mlcroissant import Field
 from pathlib import Path
 from pprint import pprint
 
 import utils.api_calls
 from utils.anndata_tools import anndata_detector
-
-from helpers import get_from_test_data
 
 FS_INFO = {
     'contained_in': ['anndata-zarr/samp1_secondary_analysis_anndata.zarr.zip'],
