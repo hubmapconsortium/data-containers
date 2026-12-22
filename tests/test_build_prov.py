@@ -80,8 +80,6 @@ PROVENANCE = {'prov:wasDerivedFrom': {'@id': 'https://doi.org/10.35079/HBM492.RG
                                       'schema:name': 'HuBMAP uniform processing pipeline'}}
 
 @patch("utils.api_calls.requests.get", side_effect=get_from_test_data)
-
-
 def test_build_prov(mock_get):
     hubmap_id = "HBM465.BPDW.356"
     ds_json = fetch_entity_info(hubmap_id)
