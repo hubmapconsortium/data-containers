@@ -310,6 +310,7 @@ def anndata_detector(
     ds_uuid: str, rel_path: str, try_local: bool = False
 ) -> dict | None:
     """If rel_path is an anndata root, return appropriate RecordSet info."""
+    print(f"PING 1 {ds_uuid} {rel_path}")
     re_match_fs = ANNDATA_ZARR_RE.match(rel_path)
     re_match_zip = ANNDATA_ZARR_ZIP_RE.match(rel_path)
     re_match_h5ad = ANNDATA_H5AD_RE.match(rel_path)
@@ -319,8 +320,10 @@ def anndata_detector(
         # be used to derive the RecordSets
         anchor_id = rel_path_to_id(re_match_any.group(1))
         url = asset_url(ds_uuid, anchor_id)
+        print(f"PING 2: {url}")
         if try_local:
             url = maybe_localize(url)
+        print(f"PING 3: {url}")
         if re_match_fs:
             enc_format = "application/x-zarr"
             include_str = "../**/*"
@@ -371,6 +374,7 @@ def open_anndata(
 ) -> AnnData:
     """Open an AnnData store by URL."""
     LOGGER.debug(f"Opening {content_url} include_str={include_str}")
+    print(f"Opening {content_url} include_str={include_str}")
     auth_tok = os.environ["AUTH_TOK"]
     if content_url.endswith("zarr/.zgroup"):
         assert (
